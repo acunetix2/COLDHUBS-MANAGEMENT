@@ -54,6 +54,7 @@ const STATUS = {
   'pk-arrived': { icon: 'check', tone: 'green', label: 'At the facility' },
   unpaid: { icon: 'info', tone: 'amber', label: 'Not paid' },
   paid: { icon: 'check', tone: 'green', label: 'Paid' },
+  'fee-paid': { icon: 'shield', tone: 'blue', label: 'Booking fee paid' },
 };
 
 export function StatusPill({ status, size = 'md' }) {

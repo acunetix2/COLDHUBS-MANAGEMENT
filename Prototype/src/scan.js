@@ -33,13 +33,12 @@ const inRanges = (h, ranges) => ranges.some(([a, b]) => h >= a && h <= b);
 export function analysePixels(data, w, h, produce = 'other') {
   const profile = PROFILES[produce] ?? PROFILES.other;
   const gray = new Float32Array(w * h);
-  let total = 0, light = 0, produceN = 0, blemish = 0, over = 0, good = 0;
+  let total = 0, produceN = 0, blemish = 0, over = 0, good = 0;
   for (let i = 0; i < w * h; i++) {
     const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
     const [hue, sat, val] = hsv(r, g, b);
     gray[i] = 0.299 * r + 0.587 * g + 0.114 * b;
     total += val;
-    if (val > 0.55) light++;
     // Background: very pale, grey or black areas.
     if (sat < 0.18 && val > 0.25) continue;
     produceN++;

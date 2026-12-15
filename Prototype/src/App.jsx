@@ -3,7 +3,7 @@ import { makeT } from './i18n';
 import {
   TODAY, addDays, dkey, initialCapacity, initialBays, seedIntakes, seedBookings,
   returningBookings, nowTime, seedAccounts, prettyPhone, STAFF_ACCOUNT,
-  emptyLocation, bookingCharge, shiftCapacity, freeFor,
+  emptyLocation, bookingCharge, shiftCapacity, freeFor, feeRefundable,
 } from './data';
 import Layout from './components/Layout';
 import Home from './screens/Home';
@@ -185,9 +185,17 @@ export default function App() {
     return ref;
   };
 
-  const applyDecision = useCallback((d) => {
+  // Staff record the inspection at drop-off or pickup. Rejected produce cancels the linked booking:
+  // the space is released and the booking fee refunded, because the farmer did turn up.
+  const applyDecision = (d) => {
     setIntakes((list) => list.map((i) => (i.ref === d.ref ? { ...i, inspection: d.decision, reason: d.reason, checklist: d.checklist, inspector: d.inspector, decidedAt: nowTime() } : i)));
-  }, []);
+    const b = bookings.find((x) => x.intakeRef === d.ref && x.status === 'booked');
+    if (!b || d.decision !== 'rejected') return;
+    setCapacity((cap) => shiftCapacity(cap, b.start, b.days, b.crates));
+    const fee = (b.payments ?? []).find((p) => p.kind === 'fee');
+    const refund = fee ? [{ kind: 'refund', amount: fee.amount, method: 'M-Pesa', code: null, at: nowTime() }] : [];
+    setBookings((list) => list.map((x) => (x.ref === b.ref ? { ...x, status: 'cancelled', cancelReason: 'Not accepted at inspection', cancelledAt: nowTime(), payments: [...(x.payments ?? []), ...refund] } : x)));
+  };
 
   const squeezeCapacity = (start, days, to) => {
     setCapacity((cap) => {
@@ -200,7 +208,7 @@ export default function App() {
     });
   };
 
-  const createBooking = (r) => {
+  const createBooking = (r, payment) => {
     const ref = `CS-0${counters.current.cs++}`;
     const crates = r.crates;
     setCapacity((cap) => shiftCapacity(cap, r.start, r.days, -crates));
@@ -210,7 +218,7 @@ export default function App() {
     }
     const b = {
       ref, owner: 'me', customer: user?.name, phone: user?.phone, produce: r.produce, other: r.other, kg: Number(r.kg), crates, start: r.start, days: r.days,
-      status: 'booked', bay: null, paid: false, intakeRef: r.intakeRef, notes: r.notes, delivery: r.delivery, location: r.location, pickupSlot: r.pickupSlot, scan: r.scan,
+      status: 'booked', bay: null, paid: false, payments: payment ? [payment] : [], intakeRef: r.intakeRef, notes: r.notes, delivery: r.delivery, location: r.location, pickupSlot: r.pickupSlot, scan: r.scan,
     };
     setBookings((list) => [{ ...b, amount: bookingCharge(b) }, ...list]);
     return ref;
@@ -239,8 +247,15 @@ export default function App() {
     const b = bookings.find((x) => x.ref === ref);
     if (!b || b.status !== 'booked') return;
     setCapacity((cap) => shiftCapacity(cap, b.start, b.days, b.crates));
-    setBookings((list) => list.map((x) => (x.ref === ref ? { ...x, status: 'cancelled', cancelReason: reason, cancelledAt: nowTime() } : x)));
+    // The booking fee comes back if the farmer cancels at least a day before drop-off.
+    const fee = (b.payments ?? []).find((p) => p.kind === 'fee');
+    const refund = fee && feeRefundable(b) ? { kind: 'refund', amount: fee.amount, method: 'M-Pesa', code: null, at: nowTime() } : null;
+    setBookings((list) => list.map((x) => (x.ref === ref ? { ...x, status: 'cancelled', cancelReason: reason, cancelledAt: nowTime(), payments: [...(x.payments ?? []), ...(refund ? [refund] : [])], feeKept: !!fee && !refund } : x)));
+    return { refund: refund?.amount ?? 0, kept: fee && !refund ? fee.amount : 0 };
   };
+
+  const addPayment = (ref, p, patch = {}) =>
+    setBookings((list) => list.map((x) => (x.ref === ref ? { ...x, ...patch, payments: [...(x.payments ?? []), p] } : x)));
 
   // Start a new request with the same produce and delivery details as an earlier booking.
   const bookAgain = (b) => {
@@ -285,7 +300,7 @@ export default function App() {
   const value = {
     t, lang, setLang, role, user, route, go, request, setRequest, startRequest, signIn, staffSignIn, browseAsGuest, signOut,
     accounts, setAccounts, textSize, setTextSize, contrast, setContrast,
-    intakes, applyDecision, submitIntake, queue, setQueue, bookings, createBooking, updateBooking, changeBooking, cancelBooking, bookAgain, capacity, squeezeCapacity,
+    intakes, applyDecision, submitIntake, queue, setQueue, bookings, createBooking, updateBooking, changeBooking, cancelBooking, bookAgain, addPayment, capacity, squeezeCapacity,
     bays, setBays, savedPlaces, pickups, setPickup, online, setOnline, conflict, setConflict, toast, notify, drawer, setDrawer, saveDraft, resetAll,
   };
 

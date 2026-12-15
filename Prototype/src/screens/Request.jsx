@@ -3,17 +3,18 @@ import { useApp } from '../App';
 import { Icon } from '../icons';
 import {
   PRODUCE, RATE, MAX_KG, CRATE_KG, addDays, fmtDate, money, crateEstimate, produceName,
-  freeOn, freeFor, findLaterStart, delay, bookingCharge, pickupFee,
+  freeOn, freeFor, findLaterStart, delay, bookingCharge, pickupFee, bookingFee,
 } from '../data';
 import DeliveryFields, { DeliveryRows, deliveryErrors } from '../components/Delivery';
 import ProduceScan, { ScanSummary } from '../components/ProduceScan';
+import MpesaPay, { PaymentRows } from '../components/Payment';
 import {
-  LangSwitch, StatusPill, Notice, HelpCard, CallButton, NumberStepper, DatePicker, AvailabilityStrip,
+  LangSwitch, Notice, HelpCard, NumberStepper, DatePicker, AvailabilityStrip,
   ProduceRules, Field,
 } from '../components/ui';
 
-const STEPS = ['Requirements', 'Produce details', 'Inspection', 'Storage & charges', 'Confirm'];
-const SHORT = ['Requirements', 'Produce', 'Inspection', 'Storage', 'Confirm'];
+const STEPS = ['Requirements', 'Produce details', 'Quality check', 'Storage & charges', 'Confirm & pay'];
+const SHORT = ['Requirements', 'Produce', 'Check', 'Storage', 'Pay'];
 
 export default function Request() {
   const { t, request: r, setRequest, go, startRequest } = useApp();
@@ -38,7 +39,7 @@ export default function Request() {
     update({ step });
     window.scrollTo(0, 0);
   };
-  const Step = [StepRequirements, StepProduce, StepInspection, StepStorage, StepConfirm][r.step - 1];
+  const Step = [StepRequirements, StepProduce, StepQualityCheck, StepStorage, StepConfirm][r.step - 1];
 
   return (
     <div className="page page-flow">
@@ -253,14 +254,9 @@ function StepRequirements({ setStep }) {
 
 /* ---------- Step 2: Produce details (matches the chosen mock-up) ---------- */
 function StepProduce({ r, update, setStep }) {
-  const { t, lang, saveDraft, notify, online, submitIntake } = useApp();
+  const { t, lang, saveDraft, notify, online } = useApp();
   const [errors, setErrors] = useState({});
-  const [reviewing, setReviewing] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState(false);
-  const [scanOpen, setScanOpen] = useState(!!r.scan);
   const first = useRef(true);
-  const locked = !!r.intakeRef;
 
   // Autosave while typing (requirement R24: show saved / pending state).
   useEffect(() => {
@@ -287,58 +283,10 @@ function StepProduce({ r, update, setStep }) {
     return Object.keys(e).length === 0;
   };
 
-  const send = async () => {
-    setSending(true);
-    setSendError(false);
-    await delay(900);
-    if (!online) {
-      setSending(false);
-      setSendError(true);
-      return;
-    }
-    const ref = submitIntake(r);
-    update({ intakeRef: ref });
-    setSending(false);
-    notify(t('Request sent. Your intake reference is {ref}.', { ref }));
-    setStep(3);
-  };
-
-  if (locked) {
-    return (
-      <>
-        <h2 className="card-title" id="step-title">{t('Tell us about your produce')}</h2>
-        <Notice tone="info" title={t('Sent for inspection ({ref})', { ref: r.intakeRef })}>
-          <p>{t('These details are with the facility. To change them, call the facility.')}</p>
-        </Notice>
-        <ReviewList r={r} />
-        <Actions onBack={() => setStep(1)} onContinue={() => setStep(3)} />
-      </>
-    );
-  }
-
-  if (reviewing) {
-    return (
-      <>
-        <h2 className="card-title" id="step-title">{t('Check your details')}</h2>
-        <p className="muted lead">{t('The facility will use these to prepare your inspection.')}</p>
-        <ReviewList r={r} onEdit={() => setReviewing(false)} />
-        {sendError && (
-          <Notice tone="error" role="alert" title={t('Not sent – check your connection and try again.')}>
-            <p>{t('Your details are kept on this device.')}</p>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={send}>
-              <Icon.refresh size={18} /> {t('Retry')}
-            </button>
-          </Notice>
-        )}
-        <Actions onBack={() => setReviewing(false)} onContinue={send} busy={sending} continueLabel={sending ? t('Sending…') : t('Send for inspection')} />
-      </>
-    );
-  }
-
   return (
     <>
       <h2 className="card-title" id="step-title">{t('Tell us about your produce')}</h2>
-      <p className="muted lead desk-only">{t('We use this to prepare inspection and reserve space.')}</p>
+      <p className="muted lead desk-only">{t('We use this to reserve space and plan your drop-off or pickup.')}</p>
 
       <fieldset className={`field ${errors.produce ? 'has-error' : ''}`}>
         <legend>{t('Produce type')}</legend>
@@ -408,20 +356,6 @@ function StepProduce({ r, update, setStep }) {
 
       <DeliveryFields value={r} onChange={update} errors={errors} setErrors={setErrors} />
 
-      <section className="scan-card" aria-labelledby="scan-title">
-        <button type="button" className="scan-toggle" aria-expanded={scanOpen} onClick={() => setScanOpen((o) => !o)}>
-          <span className="tile-icon"><Icon.scan size={24} /></span>
-          <span className="scan-toggle-text">
-            <strong id="scan-title">{t('Check your produce with AI')} <span className="muted">({t('optional')})</span></strong>
-            <span className="muted">{r.scan ? <ScanSummary scan={r.scan} compact /> : t('Take a photo now to see if it is likely to pass inspection.')}</span>
-          </span>
-          <Icon.chevronRight className={scanOpen ? 'rot-90' : ''} />
-        </button>
-        {scanOpen && (
-          <ProduceScan key={r.produce} produce={r.produce ?? 'other'} value={r.scan?.produce === (r.produce ?? 'other') ? r.scan : null} onChange={(scan) => update({ scan })} />
-        )}
-      </section>
-
       <div className="mob-only">
         <SaveStatus r={r} compact />
         <a className="help-link" href="tel:+254700123456">
@@ -435,146 +369,40 @@ function StepProduce({ r, update, setStep }) {
           saveDraft();
           notify(online ? t('Draft saved.') : t('Saved on this device. It will sync when you are back online.'), online ? 'success' : 'warn');
         }}
-        onContinue={() => validate() && setReviewing(true)}
+        onContinue={() => validate() && setStep(3)}
       />
     </>
   );
 }
 
-function ReviewList({ r, onEdit }) {
-  const { t, lang } = useApp();
-  const kg = Number(r.kg);
+/* ---------- Step 3: Quality check (optional AI scan; staff inspect at drop-off or pickup) ---------- */
+function StepQualityCheck({ r, update, setStep }) {
+  const { t } = useApp();
+  const type = r.produce ?? 'other';
+  const scan = r.scan?.produce === type ? r.scan : null;
   return (
     <>
-      {onEdit && (
-        <div className="review-edit-row">
-          <button type="button" className="link-btn" onClick={onEdit}>{t('Edit details')}</button>
-        </div>
-      )}
-    <dl className="review">
-      <div><dt>{t('Produce')}</dt><dd>{produceName(r.produce, lang, r.other)}</dd></div>
-      <div><dt>{t('Quantity')}</dt><dd>{kg} kg · {t('about {n} crates', { n: crateEstimate(kg) })}</dd></div>
-      <div><dt>{r.delivery === 'pickup' ? t('Pickup date') : t('Arrival')}</dt><dd>{fmtDate(r.date, lang)}{r.delivery === 'pickup' && r.pickupSlot ? ` · ${t(r.pickupSlot)}` : ''}</dd></div>
-      <DeliveryRows d={r} />
-      {r.notes && <div><dt>{t('Notes')}</dt><dd>{r.notes}</dd></div>}
-      {r.scan && <div><dt>{t('AI pre-check')}</dt><dd><ScanSummary scan={r.scan} compact /></dd></div>}
-    </dl>
-    </>
-  );
-}
-
-/* ---------- Step 3: Inspection ---------- */
-function StepInspection({ r, setStep }) {
-  const { t, lang, intakes, applyDecision, online, startRequest, setRequest } = useApp();
-  const [checking, setChecking] = useState(false);
-  const [offlineMsg, setOfflineMsg] = useState(false);
-  const intake = intakes.find((i) => i.ref === r.intakeRef);
-
-  if (!intake) {
-    return (
-      <>
-        <h2 className="card-title" id="step-title">{t('Inspection')}</h2>
-        <Notice tone="warn" title={t('Send your produce details first.')} />
-        <Actions onBack={() => setStep(2)} onContinue={() => setStep(2)} continueLabel={t('Go to produce details')} />
-      </>
-    );
-  }
-
-  const check = async () => {
-    setChecking(true);
-    setOfflineMsg(false);
-    await delay(1100);
-    setChecking(false);
-    if (!online) return setOfflineMsg(true);
-    if (intake.inspection === 'pending') {
-      applyDecision({ ref: intake.ref, decision: 'accepted', reason: t('Firm, clean fruit at the right ripeness.'), inspector: 'Otieno', checklist: [true, true, true, true] });
-    }
-  };
-
-  const s = intake.inspection;
-  return (
-    <>
-      <div className="title-row">
-        <h2 className="card-title" id="step-title">{t('Inspection')}</h2>
-        <StatusPill status={s} size="lg" />
+      <h2 className="card-title" id="step-title">{t('Check your produce')} <span className="muted">({t('optional')})</span></h2>
+      <p className="muted lead">
+        {r.delivery === 'pickup'
+          ? t('Staff inspect your produce at your farm when the truck collects it. Rejected produce is not taken.')
+          : t('Staff inspect your produce when you drop it off. It takes about 15 minutes.')}
+      </p>
+      <div className="facts facts-2">
+        <div><Icon.scan size={22} /><span>{t('Take a photo of one open crate. The AI check shows if staff are likely to reject it, so you can sort it at home first.')}</span></div>
+        <div><Icon.shield size={22} /><span>{t('If staff cannot accept your produce, the booking is cancelled and your booking fee is refunded.')}</span></div>
       </div>
-
-      {s === 'pending' && (
-        <>
-          <p className="muted lead">
-            {r.delivery === 'pickup'
-              ? t('Our truck collects your produce from {area} on {date}, {slot}. Inspection happens when it reaches the facility.', { area: r.location.area, date: fmtDate(intake.date, lang), slot: t(r.pickupSlot ?? '') })
-              : t('Bring your produce to the facility on {date}. Show this reference at the gate.', { date: fmtDate(intake.date, lang) })}
-          </p>
-          <div className="ref-box">
-            <span>{t('Intake reference')}</span>
-            <strong>{intake.ref}</strong>
-          </div>
-          <h3 className="sub-title">{t('What happens next')}</h3>
-          <ol className="next-list">
-            <li>{t('Staff check freshness, ripeness and damage. It takes about 15 minutes.')}</li>
-            <li>{t('The result appears here. We also send an SMS.')}</li>
-            <li>{t('If accepted, you choose crates and dates and confirm your booking.')}</li>
-          </ol>
-          {offlineMsg && (
-            <Notice tone="error" role="alert" title={t('Could not check – no connection.')}>
-              <p>{t('Try again when you are back online.')}</p>
-            </Notice>
-          )}
-          <p className="proto-note">
-            <Icon.info size={16} /> {t('Prototype: "Check for result" simulates staff recording Accepted. You can also record a result in the Staff view.')}
-          </p>
-          <Actions onBack={() => setStep(2)} onContinue={check} busy={checking} continueLabel={checking ? t('Checking…') : t('Check for result')} icon={false} />
-        </>
+      <ProduceScan key={type} produce={type} value={scan} onChange={(v) => update({ scan: v })} />
+      {scan?.verdict === 'risk' && (
+        <Notice tone="warn" title={t('You can still book, but this produce may be rejected.')}>
+          <p>{t('Sort out damaged pieces and scan again, or call the facility for advice.')}</p>
+        </Notice>
       )}
-
-      {s === 'accepted' && (
-        <>
-          <Notice tone="success" icon="check" title={t('Your produce was accepted')}>
-            <p>“{intake.reason}”</p>
-            <p className="muted small">{t('Inspected by {name} at {time}', { name: intake.inspector, time: intake.decidedAt })}</p>
-          </Notice>
-          <p className="lead">{t('Next, choose how many crates and for how long. You will see the full charge before you confirm.')}</p>
-          <Actions onBack={() => setStep(2)} onContinue={() => setStep(4)} continueLabel={t('Choose storage')} />
-        </>
-      )}
-
-      {s === 'refer' && (
-        <>
-          <Notice tone="warn" title={t('A supervisor will take a second look')}>
-            <p>“{intake.reason}”</p>
-            <p>{t('This usually happens the same day. We will send you an SMS.')}</p>
-          </Notice>
-          <div className="btn-row">
-            <button type="button" className="btn btn-secondary" onClick={check} disabled={checking}>
-              <Icon.refresh size={18} /> {t('Check again')}
-            </button>
-            <CallButton className="btn btn-secondary" />
-          </div>
-        </>
-      )}
-
-      {s === 'rejected' && (
-        <>
-          <Notice tone="error" icon="x" title={t('Your produce could not be accepted')}>
-            <p>“{intake.reason}”</p>
-          </Notice>
-          <p className="lead">{t('You have not been charged. You can talk to staff, or start a new request with different produce.')}</p>
-          <div className="btn-row">
-            <CallButton className="btn btn-secondary" />
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setRequest(null);
-                setTimeout(startRequest, 0);
-              }}
-            >
-              {t('Start a new request')}
-            </button>
-          </div>
-        </>
-      )}
+      <Actions
+        onBack={() => setStep(2)}
+        onContinue={() => setStep(4)}
+        continueLabel={scan && scan.verdict !== 'retake' ? t('Continue') : t('Skip and continue')}
+      />
     </>
   );
 }
@@ -612,23 +440,13 @@ function CapacityProblem({ r, free, title, onPick }) {
 
 /* ---------- Step 4: Storage & charges ---------- */
 function StepStorage({ r, update, setStep }) {
-  const { t, lang, capacity, intakes } = useApp();
-  const intake = intakes.find((i) => i.ref === r.intakeRef);
+  const { t, lang, capacity } = useApp();
   const estimate = crateEstimate(r.kg);
 
   useEffect(() => {
     if (r.crates == null || r.start == null) update({ crates: r.crates ?? estimate, start: r.start ?? r.date });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!intake || intake.inspection !== 'accepted') {
-    return (
-      <>
-        <h2 className="card-title" id="step-title">{t('Storage & charges')}</h2>
-        <Notice tone="warn" title={t('Wait for the inspection result first.')} />
-        <Actions onBack={() => setStep(3)} onContinue={() => setStep(3)} continueLabel={t('Go to inspection')} />
-      </>
-    );
-  }
   if (r.crates == null || r.start == null) return null;
 
   const free = freeFor(capacity, r.start, r.days);
@@ -699,8 +517,8 @@ function Estimate({ r, total }) {
       </div>
       {r.delivery === 'pickup' && (
         <div className="est-row">
-          <span>{t('Farm pickup')} · {r.location?.area}</span>
-          <span>{money(pickupFee(r))}</span>
+          <span>{t('Estimated transport cost')} · {r.location?.area}</span>
+          <span>{money(pickupFee(r))} · {t('per trip')}</span>
         </div>
       )}
       <div className="est-total">
@@ -713,20 +531,30 @@ function Estimate({ r, total }) {
         </span>
         <strong className={r.changed.length ? 'changed' : ''}>{money(total)}</strong>
       </div>
-      <p className="muted small">{t('Pay at drop-off by M-Pesa or cash. The final charge is based on the days you actually store.')}</p>
+      <div className="est-row est-split">
+        <span>{t('Booking fee, paid now')}</span>
+        <span>{money(bookingFee(r))}</span>
+      </div>
+      <div className="est-row est-split">
+        <span>{t('Balance, paid at drop-off')}</span>
+        <span>{money(Math.max(0, total - bookingFee(r)))}</span>
+      </div>
+      <p className="muted small">{t('The final charge is based on the days you actually store.')}</p>
     </div>
   );
 }
 
 /* ---------- Step 5: Confirm ---------- */
 function StepConfirm({ r, update, setStep }) {
-  const { t, lang, online, conflict, capacity, squeezeCapacity, createBooking, notify, user, setRequest, go } = useApp();
-  const [status, setStatus] = useState('idle'); // idle | sending | conflict | network
+  const { t, lang, online, conflict, capacity, squeezeCapacity, createBooking, submitIntake, notify, user, setRequest, go } = useApp();
+  const [status, setStatus] = useState('idle'); // idle | sending | paying | conflict | network
   const [cancelAsk, setCancelAsk] = useState(false);
   const free = freeFor(capacity, r.start, r.days);
   const end = addDays(r.start, r.days - 1);
   const total = bookingCharge(r);
+  const fee = bookingFee(r);
 
+  // Check the space is still free before asking for money; create the booking only once the fee is paid.
   const confirm = async () => {
     setStatus('sending');
     await delay(1000);
@@ -737,16 +565,22 @@ function StepConfirm({ r, update, setStep }) {
       return setStatus('conflict');
     }
     if (freeFor(capacity, r.start, r.days) < r.crates) return setStatus('conflict');
-    const ref = createBooking(r);
+    setStatus('paying');
+  };
+
+  const paid = (payment) => {
+    // The booking also opens the inspection record staff complete at drop-off or at pickup.
+    const intakeRef = submitIntake({ ...r, date: r.start });
+    const ref = createBooking({ ...r, intakeRef }, payment);
     update({ bookingRef: ref, changed: [] });
-    notify(t('Booking confirmed. An SMS copy of {ref} was sent to {phone}.', { ref, phone: user?.phone ?? '' }));
+    notify(t('Booking confirmed. {amount} received ({code}). An SMS copy of {ref} was sent to {phone}.', { amount: money(payment.amount), code: payment.code, ref, phone: user?.phone ?? '' }));
     window.scrollTo(0, 0);
   };
 
   return (
     <>
       <h2 className="card-title" id="step-title">{t('Review and confirm')}</h2>
-      <p className="muted lead">{t('Nothing is booked until you press Confirm booking.')}</p>
+      <p className="muted lead">{t('Your space is booked once the booking fee is paid.')}</p>
 
       {status === 'conflict' && (
         <CapacityProblem
@@ -776,7 +610,8 @@ function StepConfirm({ r, update, setStep }) {
       </div>
       <dl className="review">
         <div><dt>{t('Produce')}</dt><dd>{produceName(r.produce, lang, r.other)} · {r.kg} kg</dd></div>
-        <div><dt>{t('Intake ref.')}</dt><dd className="mono">{r.intakeRef} <StatusPill status="accepted" size="sm" /></dd></div>
+        <div><dt>{t('Inspection')}</dt><dd>{r.delivery === 'pickup' ? t('By staff at your farm, at pickup') : t('By staff at drop-off')}</dd></div>
+        {r.scan && <div><dt>{t('AI pre-check')}</dt><dd><ScanSummary scan={r.scan} compact /></dd></div>}
         <div className={r.changed.includes('crates') ? 'changed' : ''}><dt>{t('Crates')}</dt><dd>{r.crates}</dd></div>
         <div className={r.changed.includes('start') ? 'changed' : ''}>
           <dt>{t('Dates')}</dt>
@@ -786,18 +621,30 @@ function StepConfirm({ r, update, setStep }) {
         </div>
         <DeliveryRows d={r} />
         {r.delivery === 'pickup' && <div><dt>{t('Pickup time')}</dt><dd>{fmtDate(r.start, lang, false)} · {t(r.pickupSlot ?? '')}</dd></div>}
-        <div><dt>{t('Payment')}</dt><dd>{r.delivery === 'pickup' ? t('Pay the driver or at the facility · M-Pesa or cash') : t('Pay at drop-off · M-Pesa or cash')}</dd></div>
       </dl>
 
       <Estimate r={r} total={total} />
 
-      <Actions
-        onBack={() => setStep(4)}
-        onContinue={confirm}
-        busy={status === 'sending'}
-        icon={false}
-        continueLabel={status === 'sending' ? t('Confirming…') : t('Confirm booking')}
-      />
+      <section className="fee-box" aria-labelledby="fee-title">
+        <h3 id="fee-title"><Icon.shield size={20} /> {t('Booking fee: {amount}', { amount: money(fee) })}</h3>
+        <ul>
+          <li>{t('Pay it now by M-Pesa to hold your crates. It is part of the total, not an extra charge.')}</li>
+          <li>{t('Pay the balance of {amount} at drop-off, by M-Pesa or cash.', { amount: money(Math.max(0, total - fee)) })}</li>
+          <li>{t('Cancel at least one day before drop-off and we refund the fee. If you cancel on the day or do not come, the fee is kept.')}</li>
+        </ul>
+      </section>
+
+      {status === 'paying' ? (
+        <MpesaPay amount={fee} payLabel={t('Pay booking fee')} onPaid={paid} onBack={() => setStatus('idle')} />
+      ) : (
+        <Actions
+          onBack={() => setStep(4)}
+          onContinue={confirm}
+          busy={status === 'sending'}
+          icon={false}
+          continueLabel={status === 'sending' ? t('Checking space…') : t('Pay {amount} and confirm', { amount: money(fee) })}
+        />
+      )}
       <div className="cancel-row">
         {!cancelAsk ? (
           <button type="button" className="link-btn muted" onClick={() => setCancelAsk(true)}>
@@ -852,7 +699,7 @@ function Confirmation() {
             <div><dt>{t('Dates')}</dt><dd>{fmtDate(b.start, lang, false)} – {fmtDate(end, lang)}</dd></div>
             <DeliveryRows d={b} />
             <div><dt>{t('Estimated charge')}</dt><dd>{money(b.amount)}</dd></div>
-            <div><dt>{t('Payment status')}</dt><dd><StatusPill status="unpaid" size="sm" /> {t('pay at drop-off')}</dd></div>
+            <PaymentRows b={b} charge={b.amount} />
           </dl>
           <h3 className="sub-title">{t('What happens next')}</h3>
           <ol className="next-list">
@@ -861,8 +708,14 @@ function Confirmation() {
                 ? t('Our truck collects your produce on {date}, {slot}. Keep reference {ref} ready.', { date: fmtDate(b.start, lang), slot: t(b.pickupSlot ?? ''), ref: b.ref })
                 : t('Bring your produce on {date} with reference {ref}.', { date: fmtDate(b.start, lang), ref: b.ref })}
             </li>
-            <li>{t('Need a different date? Reschedule, edit or cancel it free of charge from My bookings until drop-off day.')}</li>
+            <li>
+              {b.delivery === 'pickup'
+                ? t('Staff inspect your produce at your farm before loading it (about 15 minutes).')
+                : t('Staff inspect your produce at drop-off (about 15 minutes).')}{' '}
+              {t('If it cannot be accepted, the booking is cancelled and the booking fee refunded.')}
+            </li>
             <li>{t('Staff place your crates in the cold room and tell you the bay.')}</li>
+            <li>{t('Need a different date? Reschedule or edit it from My bookings. Cancel at least a day before drop-off to get the booking fee back.')}</li>
             <li>{t('Track everything under My bookings. We send an SMS when it is ready to collect.')}</li>
           </ol>
           <p className="sms-note">

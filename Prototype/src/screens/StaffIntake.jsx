@@ -10,9 +10,9 @@ const CHECKS = ['Temperature on arrival is acceptable', 'No visible rot or damag
 
 // T1 Staff intake and inspection
 export default function StaffIntake() {
-  const { t, lang, intakes } = useApp();
+  const { t, lang, intakes, route } = useApp();
   const [q, setQ] = useState('');
-  const [selected, setSelected] = useState(intakes[0]?.ref);
+  const [selected, setSelected] = useState(route.ref ?? intakes[0]?.ref);
   const norm = (s) => (s ?? '').toLowerCase().replace(/\s/g, '');
   const list = intakes.filter((i) => !q || [i.ref, i.phone, i.customer].some((v) => norm(v).includes(norm(q))));
   const current = intakes.find((i) => i.ref === selected);
@@ -54,7 +54,8 @@ export default function StaffIntake() {
 }
 
 function InspectionForm({ intake }) {
-  const { t, lang, online, applyDecision, setQueue, notify } = useApp();
+  const { t, lang, online, applyDecision, setQueue, notify, bookings } = useApp();
+  const booking = bookings.find((b) => b.intakeRef === intake.ref);
   const decided = intake.inspection !== 'pending';
   const [editing, setEditing] = useState(!decided);
   const [checks, setChecks] = useState(intake.checklist ?? [false, false, false, false]);
@@ -81,7 +82,11 @@ function InspectionForm({ intake }) {
     }
     setSave('saved');
     applyDecision(d);
-    notify(t('Inspection saved for {ref}. The customer has been notified.', { ref: intake.ref }));
+    notify(
+      d.decision === 'rejected' && booking?.status === 'booked'
+        ? t('Rejected. Booking {ref} was cancelled and the booking fee refunded. The customer has been notified.', { ref: booking.ref })
+        : t('Inspection saved for {ref}. The customer has been notified.', { ref: intake.ref }),
+    );
   };
 
   return (
@@ -98,6 +103,12 @@ function InspectionForm({ intake }) {
         <div><dt>{t('Quantity')}</dt><dd>{intake.kg} kg · {t('about {n} crates', { n: crateEstimate(intake.kg) })}</dd></div>
         <div><dt>{t('Arrival')}</dt><dd>{fmtDate(intake.date, lang)}</dd></div>
         {intake.notes && <div><dt>{t('Notes')}</dt><dd>{intake.notes}</dd></div>}
+        {booking && (
+          <div>
+            <dt>{t('Booking')}</dt>
+            <dd><span className="mono">{booking.ref}</span> · {t('{n} crates', { n: booking.crates })} <StatusPill status={booking.status} size="sm" /></dd>
+          </div>
+        )}
       </dl>
       {intake.delivery === 'pickup' && <PickupNotice intake={intake} />}
       {intake.scan && (
@@ -188,7 +199,7 @@ function PickupNotice({ intake }) {
         <DeliveryRows d={intake} />
         <div><dt>{t('Pickup status')}</dt><dd><StatusPill status={`pk-${pk.status}`} size="sm" />{pk.driver && ` ${pk.driver}`}</dd></div>
       </dl>
-      {pk.status !== 'arrived' && <p className="small">{t('Inspect when the truck arrives.')} <button type="button" className="link-btn" onClick={() => go('staff-pickups')}>{t('Open Farm pickups')}</button></p>}
+      {pk.status !== 'arrived' && <p className="small">{t('The driver inspects at the farm before loading. Rejected produce is not collected.')} <button type="button" className="link-btn" onClick={() => go('staff-pickups')}>{t('Open Farm pickups')}</button></p>}
     </Notice>
   );
 }

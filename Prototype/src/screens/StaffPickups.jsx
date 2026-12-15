@@ -15,6 +15,7 @@ const NEXT = {
 // T3 Farm pickups: the day's collection runs, grouped by time slot, for dispatch staff and drivers.
 export default function StaffPickups() {
   const { t, lang, intakes, bookings, pickups, setPickup, notify, go } = useApp();
+  const inspection = (j) => intakes.find((i) => i.ref === j.key)?.inspection;
   const [day, setDay] = useState('today');
   const [area, setArea] = useState(null);
   const today = dkey(TODAY);
@@ -70,7 +71,7 @@ export default function StaffPickups() {
             <h2 className="section-title" id={`slot-${g}`}><Icon.clock size={20} /> {label} · {t(slot)}</h2>
             <div className="pk-list">
               {list.map((j) => (
-                <PickupCard key={j.key} j={j} lang={lang} t={t} setPickup={setPickup} notify={notify} go={go} />
+                <PickupCard key={j.key} j={j} inspection={inspection(j)} lang={lang} t={t} setPickup={setPickup} notify={notify} go={go} />
               ))}
             </div>
           </section>
@@ -80,7 +81,7 @@ export default function StaffPickups() {
   );
 }
 
-function PickupCard({ j, lang, t, setPickup, notify, go }) {
+function PickupCard({ j, inspection, lang, t, setPickup, notify, go }) {
   const [driver, setDriver] = useState(j.pk.driver ?? '');
   const next = NEXT[j.pk.status];
   const dir = directionsText(j.location, t);
@@ -113,6 +114,7 @@ function PickupCard({ j, lang, t, setPickup, notify, go }) {
         <div><dt>{t('Load')}</dt><dd>{produceName(j.produce, lang, j.other)} · {j.kg ? `${j.kg} kg · ` : ''}{t('{n} crates', { n: j.crates })}</dd></div>
         {j.scan && <div><dt>{t('AI pre-check')}</dt><dd><ScanSummary scan={j.scan} compact /></dd></div>}
         {j.pk.driver && <div><dt>{t('Driver')}</dt><dd>{j.pk.driver}</dd></div>}
+        {inspection && <div><dt>{t('Inspection')}</dt><dd><StatusPill status={inspection} size="sm" /></dd></div>}
       </dl>
 
       {!done && (
@@ -133,6 +135,11 @@ function PickupCard({ j, lang, t, setPickup, notify, go }) {
               ) : null}
             </>
           ) : null}
+          {inspection === 'pending' && j.pk.status === 'enroute' && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => go('staff-intake', { ref: j.key })}>
+              <Icon.clipboard size={18} /> {t('Inspect at the farm')}
+            </button>
+          )}
           {next && j.pk.status !== 'scheduled' && (j.pk.status !== 'assigned' || driver === j.pk.driver) && (
             <button type="button" className="btn btn-primary btn-sm" onClick={() => { setPickup(j.key, { status: next.to }); notify(t(next.msg, { name: j.customer, ref: j.ref })); }}>
               {next.to === 'enroute' ? <Icon.truck size={18} /> : <Icon.check size={18} />} {t(next.label)}

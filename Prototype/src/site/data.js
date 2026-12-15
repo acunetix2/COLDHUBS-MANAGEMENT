@@ -8,7 +8,7 @@ export const COMPANY = {
   legal: 'PixelPath Technologies',
   mark: 'PP', // letters shown in the logo badge
   motto: 'We research. We design. We build.',
-  location: 'Kenya',
+  location: 'Upperhill, Nairobi, Kenya',
   founded: '2026',
   description:
     'PixelPath Technologies is a software company that designs and builds human-centred web and mobile systems. ' +
@@ -16,7 +16,7 @@ export const COMPANY = {
   presence:
     'This website is our online home. It holds our portfolio, our project documents, our developer profiles and live versions of the systems we build, so clients can see and try our work without installing anything.',
   email: 'hello@pixelpath.co.ke', // replace with the group's real address
-  address: 'School of Computing and Information Technology, JKUAT Main Campus, Juja',
+  address: 'Upperhill, Nairobi, Kenya',
   hours: 'Monday to Friday, 8:00 am to 5:00 pm',
   social: [
     { label: 'GitHub', href: 'https://github.com/' },

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../App';
 import { Icon } from '../icons';
-import { produceName, fmtDate, money, daysStored, runningCharge, TOTAL_CRATES } from '../data';
+import { produceName, fmtDate, money, daysStored, runningCharge, TOTAL_CRATES, amountPaid, balanceDue } from '../data';
 import { PageHeader, StatusPill, Notice } from '../components/ui';
 
 // T2 Staff allocation and release
@@ -44,7 +44,9 @@ export default function StaffAllocation() {
 }
 
 function Allocate() {
-  const { t, lang, bookings, bays, setBays, updateBooking, notify, pickups } = useApp();
+  const { t, lang, bookings, bays, setBays, updateBooking, notify, pickups, intakes } = useApp();
+  // Seed bookings have no inspection record; new bookings must pass inspection before they get a bay.
+  const inspectionOf = (b) => intakes.find((i) => i.ref === b.intakeRef)?.inspection ?? 'accepted';
   const [choice, setChoice] = useState({});
   const toAllocate = bookings.filter((b) => b.status === 'booked');
   const inStore = bookings.filter((b) => ['stored', 'requested'].includes(b.status));
@@ -71,6 +73,7 @@ function Allocate() {
                 <span className="mono">{b.ref}</span>
                 <strong>{b.customer}</strong>
                 <span className="muted small">{produceName(b.produce, lang, b.other)} · {t('{n} crates', { n: b.crates })} · {fmtDate(b.start, lang, false)}</span>
+                {(b.payments ?? []).some((p) => p.kind === 'fee') && <span><StatusPill status="fee-paid" size="sm" /></span>}
                 {b.delivery === 'pickup' && (
                   <span className="muted small"><StatusPill status={`pk-${pickups[b.intakeRef ?? b.ref]?.status ?? 'scheduled'}`} size="sm" /> {b.location?.area}</span>
                 )}
@@ -88,7 +91,11 @@ function Allocate() {
                     );
                   })}
                 </select>
-                <button type="button" className="btn btn-primary btn-sm" disabled={!choice[b.ref]} onClick={() => allocate(b)}>{t('Allocate')}</button>
+                {inspectionOf(b) === 'accepted' ? (
+                  <button type="button" className="btn btn-primary btn-sm" disabled={!choice[b.ref]} onClick={() => allocate(b)}>{t('Allocate')}</button>
+                ) : (
+                  <span className="alloc-wait"><StatusPill status={inspectionOf(b)} size="sm" /> <span className="muted small">{t('Inspect before allocating')}</span></span>
+                )}
               </div>
               {fits.length === 0 && (
                 <Notice tone="error" className="span-all" title={t('No bay has space for {n} crates.', { n: b.crates })}>
@@ -160,7 +167,9 @@ function Release() {
               <div><dt>{t('Produce')}</dt><dd>{produceName(b.produce, lang, b.other)} · {t('{n} crates', { n: b.crates })}</dd></div>
               <div><dt>{t('Bay')}</dt><dd>{t('Bay {bay}', { bay: b.bay })}</dd></div>
               <div><dt>{t('Stored since')}</dt><dd>{fmtDate(b.start, lang)} · {t('{n} days', { n: daysStored(b) })}</dd></div>
-              <div><dt>{t('Charge due')}</dt><dd><strong>{money(runningCharge(b))}</strong></dd></div>
+              <div><dt>{t('Storage charge')}</dt><dd>{money(runningCharge(b))}</dd></div>
+              <div><dt>{t('Already paid')}</dt><dd>{money(amountPaid(b))}{(b.payments ?? []).map((p) => <span key={p.code ?? p.at} className="mono small"> {p.code}</span>)}</dd></div>
+              <div><dt>{t('Charge due')}</dt><dd><strong>{money(b.paid ? 0 : balanceDue(b, runningCharge(b)))}</strong></dd></div>
               <div><dt>{t('Status')}</dt><dd><StatusPill status={b.status} size="sm" /></dd></div>
             </dl>
             <div className={`field ${mismatch ? 'has-error' : ''}`}>

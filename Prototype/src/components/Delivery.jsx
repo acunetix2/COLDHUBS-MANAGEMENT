@@ -131,6 +131,12 @@ export default function DeliveryFields({ value, onChange, errors = {}, setErrors
             </fieldset>
           )}
 
+          {area && (
+            <p className="hint" role="status">
+              {t('Estimated transport cost')}: <strong>{money(area.fee)} {t('per trip')}</strong>
+            </p>
+          )}
+
           {(newPlace || !savedPlaces.length) && (
             <>
               <fieldset className={`field ${errors.area ? 'has-error' : ''}`}>

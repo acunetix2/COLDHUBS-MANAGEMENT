@@ -192,3 +192,18 @@ export function pickupJobs(intakes, bookings) {
   const slot = (s) => PICKUP_SLOTS.indexOf(s);
   return jobs.sort((a, b) => a.date.localeCompare(b.date) || slot(a.slot) - slot(b.slot));
 }
+
+// ---------- Payments ----------
+// Booking fee: a commitment payment that holds the space. It is part of the total, not extra.
+export const FEE_RATE = 0.1;
+export const FEE_MIN = 100;
+export const FEE_MAX = 1000;
+export const bookingFee = (b) => Math.min(FEE_MAX, Math.max(FEE_MIN, Math.ceil((bookingCharge(b) * FEE_RATE) / 10) * 10));
+export const amountPaid = (b) => (b.payments ?? []).reduce((s, p) => s + (p.kind === 'refund' ? -p.amount : p.amount), 0);
+export const balanceDue = (b, charge) => Math.max(0, charge - amountPaid(b));
+// Cancelling at least one day before drop-off gets the booking fee back.
+export const feeRefundable = (b) => daysBetween(TODAY, b.start) >= 1;
+export const mpesaCode = () => {
+  const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
+  return 'SL' + Array.from({ length: 8 }, () => c[Math.floor(Math.random() * c.length)]).join('');
+};

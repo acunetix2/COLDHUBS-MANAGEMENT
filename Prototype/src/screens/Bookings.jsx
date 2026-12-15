@@ -1,6 +1,6 @@
 import { useApp } from '../App';
 import { Icon } from '../icons';
-import { produceName, fmtDate, addDays, money, runningCharge, bookingCharge } from '../data';
+import { produceName, fmtDate, addDays, money, runningCharge, bookingCharge, balanceDue } from '../data';
 import { PageHeader, StatusPill } from '../components/ui';
 
 // S9 My bookings — the customer dashboard.
@@ -25,7 +25,7 @@ export default function Bookings() {
 
   const mine = bookings.filter((b) => b.owner === 'me');
   const active = mine.filter((b) => !['collected', 'cancelled'].includes(b.status));
-  const owed = active.filter((b) => !b.paid).reduce((s, b) => s + (b.status === 'booked' ? bookingCharge(b) : runningCharge(b)), 0);
+  const owed = active.filter((b) => !b.paid).reduce((s, b) => s + balanceDue(b, b.status === 'booked' ? bookingCharge(b) : runningCharge(b)), 0);
   const crates = active.filter((b) => b.status !== 'booked').reduce((s, b) => s + b.crates, 0);
   const inProgress = request && !request.bookingRef ? request : null;
   const intake = inProgress?.intakeRef && intakes.find((i) => i.ref === inProgress.intakeRef);
@@ -41,13 +41,6 @@ export default function Bookings() {
         </button>
       </PageHeader>
 
-      {intake?.inspection === 'accepted' && inProgress.step <= 3 && (
-        <button type="button" className="alert-row alert-green" onClick={() => go('request')}>
-          <Icon.clipboard size={22} />
-          <span><strong>{t('Inspection result ready')}</strong> · {intake.ref} {t('was accepted. Choose your storage.')}</span>
-          <Icon.chevronRight />
-        </button>
-      )}
       {active.filter((b) => b.status === 'ready').map((b) => (
         <button type="button" key={b.ref} className="alert-row alert-green" onClick={() => go('booking', { ref: b.ref })}>
           <Icon.box size={22} />

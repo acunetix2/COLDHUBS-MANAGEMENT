@@ -3,11 +3,12 @@ import { useApp } from '../App';
 import { Icon } from '../icons';
 import {
   produceName, fmtDate, addDays, money, daysStored, runningCharge, bookingCharge, delay, freeFor, shiftCapacity,
-  findLaterStart, crateEstimate, TODAY, dkey, daysBetween, emptyLocation,
+  findLaterStart, crateEstimate, TODAY, dkey, daysBetween, emptyLocation, balanceDue, feeRefundable,
 } from '../data';
 import { StatusPill, Notice, HelpCard, LangSwitch, NumberStepper, DatePicker, Field } from '../components/ui';
 import DeliveryFields, { DeliveryRows, deliveryErrors } from '../components/Delivery';
 import ProduceScan, { ScanSummary } from '../components/ProduceScan';
+import MpesaPay, { PaymentRows } from '../components/Payment';
 
 const FLOW = ['booked', 'stored', 'ready', 'collected'];
 const FLOW_LABEL = { booked: 'Booked', stored: 'Stored', ready: 'Ready for collection', collected: 'Collected' };
@@ -15,10 +16,10 @@ const CANCEL_REASONS = ['My harvest is delayed', 'I sold the produce', 'I found 
 
 // S8 My stored produce / collection, and managing a booking before drop-off.
 export default function BookingDetail() {
-  const { t, lang, route, bookings, go, updateBooking, notify, online, bookAgain, pickups } = useApp();
+  const { t, lang, route, bookings, go, updateBooking, notify, online, bookAgain, pickups, addPayment, intakes } = useApp();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(false);
-  const [mode, setMode] = useState(null); // null | edit | reschedule | cancel | scan
+  const [mode, setMode] = useState(null); // null | edit | reschedule | cancel | scan | pay
   const b = bookings.find((x) => x.ref === route.ref && x.owner === 'me');
 
   if (!b) {
@@ -40,6 +41,7 @@ export default function BookingDetail() {
   const manageable = b.status === 'booked';
   const daysToGo = daysBetween(TODAY, b.start);
   const pk = pickups[b.intakeRef ?? b.ref];
+  const intake = intakes.find((i) => i.ref === b.intakeRef);
 
   const requestCollection = async () => {
     setBusy(true);
@@ -124,7 +126,9 @@ export default function BookingDetail() {
             )}
             {cancelled && (
               <Notice tone="error" icon="x" title={t('Booking cancelled')}>
-                <p>{t('Cancelled at {time}. You were not charged and the space was released.', { time: b.cancelledAt ?? '' })}</p>
+                <p>{t('Cancelled at {time}. The space was released.', { time: b.cancelledAt ?? '' })}</p>
+                {(b.payments ?? []).some((p) => p.kind === 'refund') && <p>{t('Your booking fee was refunded to M-Pesa.')}</p>}
+                {b.feeKept && <p>{t('The booking fee was kept because the booking was cancelled on drop-off day.')}</p>}
                 {b.cancelReason && <p className="muted small">{t('Reason')}: {t(b.cancelReason)}</p>}
               </Notice>
             )}
@@ -133,17 +137,50 @@ export default function BookingDetail() {
             {mode === 'reschedule' && <ReschedulePanel b={b} onDone={close} />}
             {mode === 'cancel' && <CancelPanel b={b} onDone={close} />}
             {mode === 'scan' && <ScanPanel b={b} onDone={close} />}
+            {mode === 'pay' && (
+              <div className="panel">
+                <h2 className="card-title">{t('Pay the balance')}</h2>
+                <p className="muted lead">{t('Pay now so collection is quicker. Staff will see it is paid.')}</p>
+                <MpesaPay
+                  amount={balanceDue(b, charge)}
+                  kind="balance"
+                  onBack={close}
+                  onPaid={(p) => {
+                    addPayment(b.ref, p, { paid: true });
+                    notify(t('{amount} received ({code}). {ref} is fully paid.', { amount: money(p.amount), code: p.code, ref: b.ref }));
+                    close();
+                  }}
+                />
+              </div>
+            )}
 
             {!mode && (
               <>
                 <dl className="review">
                   <div><dt>{t('Bay')}</dt><dd>{b.bay ? t('Bay {bay}', { bay: b.bay }) : cancelled ? '—' : t('Assigned at drop-off')}</dd></div>
                   <DeliveryRows d={b} />
+                  {intake && (
+                    <div>
+                      <dt>{t('Inspection')}</dt>
+                      <dd>
+                        {intake.inspection === 'pending'
+                          ? (b.delivery === 'pickup' ? t('By staff at your farm, at pickup') : t('By staff at drop-off'))
+                          : <StatusPill status={intake.inspection} size="sm" />}
+                      </dd>
+                    </div>
+                  )}
+                  {intake?.reason && intake.inspection !== 'pending' && <div><dt>{t('Inspector note')}</dt><dd>“{intake.reason}”</dd></div>}
                   {b.delivery === 'pickup' && <div><dt>{t('Pickup time')}</dt><dd>{t(b.pickupSlot ?? '')}</dd></div>}
                   {b.notes && <div><dt>{t('Notes')}</dt><dd>{b.notes}</dd></div>}
                   {!cancelled && <div><dt>{t('Days stored')}</dt><dd>{t('{n} of {total} days', { n: daysStored(b), total: b.days })}</dd></div>}
                   <div><dt>{b.status === 'booked' || cancelled ? t('Estimated charge') : t('Charge so far')}</dt><dd>{cancelled ? <s>{money(charge)}</s> : money(charge)}</dd></div>
-                  {!cancelled && <div><dt>{t('Payment')}</dt><dd><StatusPill status={b.paid ? 'paid' : 'unpaid'} size="sm" /></dd></div>}
+                  {!cancelled && (
+                    <div>
+                      <dt>{t('Payment')}</dt>
+                      <dd><StatusPill status={b.paid ? 'paid' : (b.payments ?? []).some((p) => p.kind === 'fee') ? 'fee-paid' : 'unpaid'} size="sm" /></dd>
+                    </div>
+                  )}
+                  <PaymentRows b={b} charge={charge} />
                   {b.scan && <div><dt>{t('AI pre-check')}</dt><dd><ScanSummary scan={b.scan} compact /></dd></div>}
                 </dl>
 
@@ -173,7 +210,7 @@ export default function BookingDetail() {
                       </button>
                       <button type="button" className="option option-danger" onClick={() => setMode('cancel')}>
                         <strong><Icon.trash size={20} /> {t('Cancel booking')}</strong>
-                        <span>{t('Release the space. No charge.')}</span>
+                        <span>{feeRefundable(b) ? t('Booking fee refunded until the day before') : t('The booking fee is not refunded today')}</span>
                       </button>
                     </div>
                   </>
@@ -183,6 +220,16 @@ export default function BookingDetail() {
                   <Notice tone="error" role="alert" title={t('Not sent – check your connection and try again.')}>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={requestCollection}><Icon.refresh size={18} /> {t('Retry')}</button>
                   </Notice>
+                )}
+
+                {['stored', 'requested', 'ready'].includes(b.status) && !b.paid && balanceDue(b, charge) > 0 && (
+                  <div className="actions">
+                    <span className="muted">{t('Balance due')}: <strong>{money(balanceDue(b, charge))}</strong></span>
+                    <span className="spacer" />
+                    <button type="button" className="btn btn-secondary" onClick={() => setMode('pay')}>
+                      {t('Pay balance by M-Pesa')}
+                    </button>
+                  </div>
                 )}
 
                 {b.status === 'stored' && (
@@ -376,12 +423,23 @@ function EditPanel({ b, onDone }) {
 }
 
 function CancelPanel({ b, onDone }) {
-  const { t, lang, cancelBooking } = useApp();
+  const { t, lang, cancelBooking, user } = useApp();
   const [reason, setReason] = useState(null);
+  const fee = (b.payments ?? []).find((p) => p.kind === 'fee');
+  const refundable = feeRefundable(b);
   const { busy, submit, notice } = useSubmit(onDone);
   return (
     <div className="panel">
-      <PanelHead title={t('Cancel booking {ref}?', { ref: b.ref })} sub={t('Your {n} crates from {date} will be released for other farmers. You will not be charged.', { n: b.crates, date: fmtDate(b.start, lang) })} />
+      <PanelHead title={t('Cancel booking {ref}?', { ref: b.ref })} sub={t('Your {n} crates from {date} will be released for other farmers.', { n: b.crates, date: fmtDate(b.start, lang) })} />
+      {fee && (refundable ? (
+        <Notice tone="success" icon="shield" title={t('Your booking fee of {amount} will be refunded', { amount: money(fee.amount) })}>
+          <p>{t('It goes back to M-Pesa {phone} within 24 hours.', { phone: fee.phone ?? user?.phone ?? '' })}</p>
+        </Notice>
+      ) : (
+        <Notice tone="warn" title={t('The booking fee of {amount} is not refunded', { amount: money(fee.amount) })}>
+          <p>{t('Bookings cancelled on drop-off day keep the fee, because the space was held for you. Reschedule instead to keep it.')}</p>
+        </Notice>
+      ))}
       <fieldset className="field">
         <legend>{t('Why are you cancelling?')} <span className="muted">({t('optional')})</span></legend>
         <div className="chips">
@@ -401,7 +459,7 @@ function CancelPanel({ b, onDone }) {
         danger
         busy={busy}
         saveLabel={busy ? t('Cancelling…') : t('Yes, cancel booking')}
-        onSave={() => submit(() => cancelBooking(b.ref, reason), t('Booking {ref} cancelled. The space was released.', { ref: b.ref }))}
+        onSave={() => submit(() => cancelBooking(b.ref, reason), fee && refundable ? t('Booking {ref} cancelled. {amount} will be refunded to M-Pesa.', { ref: b.ref, amount: money(fee.amount) }) : t('Booking {ref} cancelled. The space was released.', { ref: b.ref }))}
       />
     </div>
   );

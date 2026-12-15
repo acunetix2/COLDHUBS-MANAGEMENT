@@ -64,7 +64,7 @@ export default function Home() {
           <h2>{t('Store your produce in the cold room')}</h2>
           <p className="muted">{t('We guide you one step at a time. You can save and come back at any point.')}</p>
           <ol className="hero-steps">
-            {['Requirements', 'Produce details', 'Inspection', 'Storage & charges', 'Confirm'].map((s, i) => (
+            {['Requirements', 'Produce details', 'Quality check', 'Storage & charges', 'Confirm & pay'].map((s, i) => (
               <li key={s}>
                 <span>{i + 1}</span>
                 {t(s)}
