@@ -3,7 +3,7 @@ import { useApp } from '../App';
 import { Icon } from '../icons';
 import {
   produceName, fmtDate, addDays, money, daysStored, runningCharge, bookingCharge, delay, freeFor, shiftCapacity,
-  findLaterStart, crateEstimate, TODAY, dkey, daysBetween,
+  findLaterStart, crateEstimate, TODAY, dkey, daysBetween, emptyLocation,
 } from '../data';
 import { StatusPill, Notice, HelpCard, LangSwitch, NumberStepper, DatePicker, Field } from '../components/ui';
 import DeliveryFields, { DeliveryRows, deliveryErrors } from '../components/Delivery';
@@ -15,7 +15,7 @@ const CANCEL_REASONS = ['My harvest is delayed', 'I sold the produce', 'I found 
 
 // S8 My stored produce / collection, and managing a booking before drop-off.
 export default function BookingDetail() {
-  const { t, lang, route, bookings, go, updateBooking, notify, online, bookAgain } = useApp();
+  const { t, lang, route, bookings, go, updateBooking, notify, online, bookAgain, pickups } = useApp();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(false);
   const [mode, setMode] = useState(null); // null | edit | reschedule | cancel | scan
@@ -39,6 +39,7 @@ export default function BookingDetail() {
   const charge = b.status === 'booked' || cancelled ? bookingCharge(b) : runningCharge(b);
   const manageable = b.status === 'booked';
   const daysToGo = daysBetween(TODAY, b.start);
+  const pk = pickups[b.intakeRef ?? b.ref];
 
   const requestCollection = async () => {
     setBusy(true);
@@ -87,8 +88,13 @@ export default function BookingDetail() {
 
             {b.status === 'booked' && (
               b.delivery === 'pickup' ? (
-                <Notice tone="info" icon="truck" title={t('We collect your produce on {date}', { date: fmtDate(b.start, lang) })}>
+                <Notice
+                  tone={pk?.status === 'enroute' ? 'warn' : 'info'}
+                  icon="truck"
+                  title={pk?.status === 'enroute' ? t('The driver is on the way') : pk?.status === 'arrived' ? t('Your produce has reached the facility') : t('We collect your produce on {date}', { date: fmtDate(b.start, lang) })}
+                >
                   <p>{t('Our truck comes to {area} between {slot}. The driver calls you 30 minutes before arriving.', { area: b.location?.area, slot: t(b.pickupSlot ?? '') })}</p>
+                  {pk?.driver && <p className="muted small">{t('Driver: {driver}', { driver: pk.driver })} · {t('updated {time}', { time: pk.at })}</p>}
                 </Notice>
               ) : (
                 <Notice tone="info" icon="calendar" title={t('Bring your produce on {date}', { date: fmtDate(b.start, lang) })}>
@@ -331,7 +337,7 @@ function EditPanel({ b, onDone }) {
   const { t, capacity, changeBooking } = useApp();
   const [form, setForm] = useState({
     crates: b.crates, notes: b.notes ?? '', delivery: b.delivery ?? 'dropoff',
-    location: b.location ?? { area: '', landmark: '', coords: null }, pickupSlot: b.pickupSlot ?? null,
+    location: b.location ?? emptyLocation(), pickupSlot: b.pickupSlot ?? null,
   });
   const [errors, setErrors] = useState({});
   const { busy, submit, notice } = useSubmit(onDone);

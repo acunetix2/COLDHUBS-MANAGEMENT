@@ -690,3 +690,32 @@ body { background: var(--bg); min-height: 100vh; -webkit-tap-highlight-color: tr
 @media (prefers-reduced-motion: reduce) {
   .app .panel, .app .scan-meter-bar, .app .rot-90 { animation: none; transition: none; }
 }
+
+/* ---------- Pickup place picker and staff Farm pickups ---------- */
+.app .chip-stack { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.2; padding-top: 6px; padding-bottom: 6px; }
+.app .chip-stack small { font-size: 13px; opacity: 0.8; }
+.app .input-mt { margin-top: 10px; }
+.app .pickup-box .options { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.app .queue-item > span:has(.pill) { margin-top: 4px; }
+.app .review-plain { background: transparent; margin: 6px 0 8px; }
+.app .review-plain > div { padding: 8px 12px; }
+.app .pk-filters { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; margin-bottom: 18px; }
+.app .pk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; margin-bottom: 24px; }
+.app .section-title:has(svg) { display: flex; gap: 8px; align-items: center; }
+.app .pk-card { padding: 18px; display: flex; flex-direction: column; gap: 14px; border-left: 4px solid var(--blue); }
+.app .pk-card.pk-done { border-left-color: var(--green); opacity: 0.85; }
+.app .pk-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.app .pk-head > div { display: flex; flex-direction: column; gap: 2px; }
+.app .pk-head strong { font-size: 18px; }
+.app .pk-where { display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px; background: var(--blue-soft); }
+.app .pk-where > svg { color: var(--blue); flex: none; margin-top: 2px; }
+.app .pk-where > div { display: flex; flex-direction: column; gap: 2px; }
+.app .pk-where a { color: var(--blue); font-weight: 500; }
+.app .pk-facts { margin: 0; display: grid; gap: 6px; }
+.app .pk-facts > div { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
+.app .pk-facts dt { color: var(--muted); }
+.app .pk-facts dd { margin: 0; text-align: right; }
+.app .pk-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 12px; }
+.app .pk-actions .spacer { flex: 1; }
+.app .input-sm { min-height: 40px; padding: 6px 10px; width: auto; font-size: 15px; }
+@media (max-width: 720px) { .app .pk-list { grid-template-columns: 1fr; } }

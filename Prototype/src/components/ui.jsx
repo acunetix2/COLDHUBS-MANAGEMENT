@@ -47,6 +47,11 @@ const STATUS = {
   ready: { icon: 'box', tone: 'green', label: 'Ready for collection' },
   collected: { icon: 'check', tone: 'grey', label: 'Collected' },
   cancelled: { icon: 'x', tone: 'grey', label: 'Cancelled' },
+  pickup: { icon: 'truck', tone: 'blue', label: 'Farm pickup' },
+  'pk-scheduled': { icon: 'calendar', tone: 'grey', label: 'Pickup scheduled' },
+  'pk-assigned': { icon: 'user', tone: 'blue', label: 'Driver assigned' },
+  'pk-enroute': { icon: 'truck', tone: 'amber', label: 'Driver on the way' },
+  'pk-arrived': { icon: 'check', tone: 'green', label: 'At the facility' },
   unpaid: { icon: 'info', tone: 'amber', label: 'Not paid' },
   paid: { icon: 'check', tone: 'green', label: 'Paid' },
 };

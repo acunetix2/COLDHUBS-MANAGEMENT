@@ -8,9 +8,24 @@ export const FACILITY_TEL = 'tel:+254700123456';
 export const FACILITY_PHONE = '0700 123 456';
 export const DEMO_CODE = '4821';
 // Farm pickup: the facility truck collects produce from the customer's home or farm.
-export const PICKUP_FEE = 300; // KES per trip
+export const PICKUP_FEE = 300; // KES per trip when the village is not on a pickup route
 export const PICKUP_SLOTS = ['7am – 10am', '10am – 1pm', '1pm – 4pm'];
-export const emptyLocation = () => ({ area: '', landmark: '', coords: null });
+// Pickup routes served by the truck. Farmers pick from these instead of typing an address.
+export const PICKUP_AREAS = [
+  { id: 'kangundo', name: 'Kangundo', fee: 200, villages: ['Kivaani', 'Kawethei', 'Kanzalu', 'Mbilini', 'Kangundo town'] },
+  { id: 'tala', name: 'Tala', fee: 250, villages: ['Tala town', 'Koma Rock', 'Katine', 'Kakuyuni'] },
+  { id: 'matungulu', name: 'Matungulu', fee: 300, villages: ['Kyeleni', 'Kalandini', 'Kambusu', 'Sengani'] },
+  { id: 'kathiani', name: 'Kathiani', fee: 400, villages: ['Mitaboni', 'Kaewa', 'Iveti', 'Kathiani town'] },
+  { id: 'machakos', name: 'Machakos town', fee: 450, villages: ['Mua', 'Kalama', 'Mumbuni', 'Katoloni'] },
+];
+export const LANDMARKS = ['School', 'Church', 'Mosque', 'Market', 'Shop', 'Road junction', 'Borehole', 'Health centre'];
+export const DRIVERS = ['Kioko · KDA 123B', 'Wanjiru · KCF 456M'];
+export const emptyLocation = () => ({ areaId: null, village: '', area: '', landmarkType: null, landmark: '', coords: null });
+export const areaOf = (loc) => PICKUP_AREAS.find((a) => a.id === loc?.areaId);
+export const placeLabel = (areaId, village) => {
+  const a = PICKUP_AREAS.find((x) => x.id === areaId);
+  return [village, a?.name].filter(Boolean).join(', ');
+};
 
 export const PRODUCE = [
   { id: 'mangoes', en: 'Mangoes', sw: 'Maembe', ruleEn: 'Mature but firm, no cuts or bruises.', ruleSw: 'Yamekomaa lakini bado magumu, bila michubuko.' },
@@ -92,11 +107,21 @@ export const initialBays = () => [
 export const seedIntakes = () => [
   { ref: 'IN-1039', owner: 'other', customer: 'Peter Kamau', phone: '0722 111 222', produce: 'avocados', kg: 160, date: dkey(TODAY), notes: 'Picked yesterday evening', inspection: 'pending' },
   { ref: 'IN-1040', owner: 'other', customer: 'Grace Achieng', phone: '0733 444 555', produce: 'tomatoes', kg: 120, date: dkey(addDays(TODAY, 1)), notes: '', inspection: 'pending' },
+  {
+    ref: 'IN-1041', owner: 'other', customer: 'Ruth Mwende', phone: '0745 222 818', produce: 'avocados', kg: 200, date: dkey(TODAY), notes: '', inspection: 'pending',
+    delivery: 'pickup', pickupSlot: '10am – 1pm',
+    location: { areaId: 'kangundo', village: 'Kanzalu', area: 'Kanzalu, Kangundo', landmarkType: 'Market', landmark: 'Opposite the cattle dip', coords: { lat: -1.2741, lng: 37.3602 } },
+    scan: { verdict: 'check', score: 68, findings: ['Dark or brown patches on about 12% of the produce. These may be bruises or rot.'], at: '06:40', produce: 'avocados' },
+  },
 ];
 
 export const seedBookings = () => [
   { ref: 'CS-0412', owner: 'other', customer: 'Peter Kamau', phone: '0722 111 222', produce: 'avocados', crates: 8, start: dkey(addDays(TODAY, -2)), days: 10, status: 'stored', bay: 'A', paid: false },
-  { ref: 'CS-0419', owner: 'other', customer: 'Grace Achieng', phone: '0733 444 555', produce: 'tomatoes', crates: 6, start: dkey(addDays(TODAY, 1)), days: 5, status: 'booked', bay: null, paid: false },
+  {
+    ref: 'CS-0419', owner: 'other', customer: 'Grace Achieng', phone: '0733 444 555', produce: 'tomatoes', kg: 120, crates: 6, start: dkey(addDays(TODAY, 1)), days: 5, status: 'booked', bay: null, paid: false,
+    delivery: 'pickup', pickupSlot: '7am – 10am',
+    location: { areaId: 'kathiani', village: 'Mitaboni', area: 'Mitaboni, Kathiani', landmarkType: 'Church', landmark: 'AIC church, green gate', coords: null },
+  },
   { ref: 'CS-0405', owner: 'other', customer: 'John Mutua', phone: '0711 987 654', produce: 'beans', crates: 4, start: dkey(addDays(TODAY, -6)), days: 7, status: 'ready', bay: 'C', paid: false },
 ];
 
@@ -109,7 +134,7 @@ export const daysStored = (b) => {
   if (!['stored', 'ready', 'requested'].includes(b.status)) return b.status === 'collected' ? b.days : 0;
   return Math.max(1, Math.min(daysBetween(b.start, TODAY) + 1, 60));
 };
-export const pickupFee = (b) => (b.delivery === 'pickup' ? PICKUP_FEE : 0);
+export const pickupFee = (b) => (b.delivery === 'pickup' ? areaOf(b.location)?.fee ?? PICKUP_FEE : 0);
 export const bookingCharge = (b) => b.crates * b.days * RATE + pickupFee(b);
 export const runningCharge = (b) => b.crates * daysStored(b) * RATE + pickupFee(b);
 // Space that a booking holds in the cold room, as a change to free crates per day.
@@ -141,4 +166,29 @@ export const passwordProblem = (p) => {
 export const STAFF_ACCOUNT = { id: 'STAFF-01', password: 'staff123', name: 'Otieno W.' };
 
 // Mwikali is a returning customer with booking history.
-export const seedAccounts = () => [{ name: 'Mwikali K.', phone: '0712345678', password: 'farmer123', lang: 'en', returning: true }];
+export const seedAccounts = () => [
+  {
+    name: 'Mwikali K.', phone: '0712345678', password: 'farmer123', lang: 'en', returning: true,
+    places: [{ label: 'Home', areaId: 'kangundo', village: 'Kivaani', area: 'Kivaani, Kangundo', landmarkType: 'School', landmark: 'Kivaani primary, blue gate', coords: { lat: -1.2986, lng: 37.3487 } }],
+  },
+];
+
+// ---------- Farm pickups (staff) ----------
+// One job per pickup that has not reached the facility yet. A confirmed booking replaces its intake.
+export function pickupJobs(intakes, bookings) {
+  const jobs = [];
+  const seen = new Set();
+  const base = (x) => ({ customer: x.customer, phone: x.phone, produce: x.produce, other: x.other, kg: x.kg, location: x.location, slot: x.pickupSlot, scan: x.scan, notes: x.notes });
+  bookings
+    .filter((b) => b.delivery === 'pickup' && b.status === 'booked')
+    .forEach((b) => {
+      const key = b.intakeRef ?? b.ref;
+      seen.add(key);
+      jobs.push({ ...base(b), key, ref: b.ref, crates: b.crates, date: b.start });
+    });
+  intakes
+    .filter((i) => i.delivery === 'pickup' && i.inspection === 'pending' && !seen.has(i.ref))
+    .forEach((i) => jobs.push({ ...base(i), key: i.ref, ref: i.ref, crates: crateEstimate(i.kg), date: i.date }));
+  const slot = (s) => PICKUP_SLOTS.indexOf(s);
+  return jobs.sort((a, b) => a.date.localeCompare(b.date) || slot(a.slot) - slot(b.slot));
+}

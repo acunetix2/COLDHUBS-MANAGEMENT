@@ -44,7 +44,7 @@ export default function StaffAllocation() {
 }
 
 function Allocate() {
-  const { t, lang, bookings, bays, setBays, updateBooking, notify } = useApp();
+  const { t, lang, bookings, bays, setBays, updateBooking, notify, pickups } = useApp();
   const [choice, setChoice] = useState({});
   const toAllocate = bookings.filter((b) => b.status === 'booked');
   const inStore = bookings.filter((b) => ['stored', 'requested'].includes(b.status));
@@ -71,6 +71,9 @@ function Allocate() {
                 <span className="mono">{b.ref}</span>
                 <strong>{b.customer}</strong>
                 <span className="muted small">{produceName(b.produce, lang, b.other)} · {t('{n} crates', { n: b.crates })} · {fmtDate(b.start, lang, false)}</span>
+                {b.delivery === 'pickup' && (
+                  <span className="muted small"><StatusPill status={`pk-${pickups[b.intakeRef ?? b.ref]?.status ?? 'scheduled'}`} size="sm" /> {b.location?.area}</span>
+                )}
               </div>
               <div className="alloc-act">
                 <label className="sr-only" htmlFor={`bay-${b.ref}`}>{t('Bay for {ref}', { ref: b.ref })}</label>

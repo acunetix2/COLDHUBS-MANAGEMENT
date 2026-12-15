@@ -55,6 +55,7 @@ export default function Layout({ children }) {
       : [
           { id: 'staff-intake', label: t('Intake & inspection'), icon: 'clipboard', onClick: () => go('staff-intake'), match: ['staff-intake'] },
           { id: 'staff-allocation', label: t('Allocation & release'), icon: 'grid', onClick: () => go('staff-allocation'), match: ['staff-allocation'] },
+          { id: 'staff-pickups', label: t('Farm pickups'), icon: 'truck', onClick: () => go('staff-pickups'), match: ['staff-pickups'] },
           { id: 'help', label: t('Help'), icon: 'help', onClick: () => go('help'), match: ['help'] },
         ];
 
@@ -64,7 +65,7 @@ export default function Layout({ children }) {
   // Phones get a bottom tab bar (thumb-reachable). It is hidden during the request steps, which have their own action bar.
   const tabs = role === 'customer'
     ? [nav[0], nav[1], nav[2], user ? { id: 'account', label: t('Account'), icon: 'user', onClick: () => go('account'), match: ['account'] } : { id: 'login', label: t('Sign in'), icon: 'login', onClick: () => go('login'), match: [] }]
-    : [...nav.slice(0, 2), { id: 'account', label: t('Account'), icon: 'user', onClick: () => go('account'), match: ['account'] }];
+    : [...nav.slice(0, 3), { id: 'account', label: t('Account'), icon: 'user', onClick: () => go('account'), match: ['account'] }];
   const showTabs = !(route.name === 'request' && request && !request.bookingRef);
 
   return (

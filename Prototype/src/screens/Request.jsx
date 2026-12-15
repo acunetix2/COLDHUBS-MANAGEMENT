@@ -3,7 +3,7 @@ import { useApp } from '../App';
 import { Icon } from '../icons';
 import {
   PRODUCE, RATE, MAX_KG, CRATE_KG, addDays, fmtDate, money, crateEstimate, produceName,
-  freeOn, freeFor, findLaterStart, delay, bookingCharge, PICKUP_FEE,
+  freeOn, freeFor, findLaterStart, delay, bookingCharge, pickupFee,
 } from '../data';
 import DeliveryFields, { DeliveryRows, deliveryErrors } from '../components/Delivery';
 import ProduceScan, { ScanSummary } from '../components/ProduceScan';
@@ -699,8 +699,8 @@ function Estimate({ r, total }) {
       </div>
       {r.delivery === 'pickup' && (
         <div className="est-row">
-          <span>{t('Farm pickup')}</span>
-          <span>{money(PICKUP_FEE)}</span>
+          <span>{t('Farm pickup')} · {r.location?.area}</span>
+          <span>{money(pickupFee(r))}</span>
         </div>
       )}
       <div className="est-total">
@@ -708,7 +708,7 @@ function Estimate({ r, total }) {
           {t('Estimated total')}
           <small>
             {r.crates} × {r.days} × {money(RATE)}
-            {r.delivery === 'pickup' ? ` + ${money(PICKUP_FEE)}` : ''}
+            {r.delivery === 'pickup' ? ` + ${money(pickupFee(r))}` : ''}
           </small>
         </span>
         <strong className={r.changed.length ? 'changed' : ''}>{money(total)}</strong>

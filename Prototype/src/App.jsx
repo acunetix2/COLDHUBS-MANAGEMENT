@@ -17,6 +17,7 @@ import Help from './screens/Help';
 import ProduceCheck from './screens/ProduceCheck';
 import StaffIntake from './screens/StaffIntake';
 import StaffAllocation from './screens/StaffAllocation';
+import StaffPickups from './screens/StaffPickups';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -56,6 +57,7 @@ const SCREENS = {
   scan: ProduceCheck,
   'staff-intake': StaffIntake,
   'staff-allocation': StaffAllocation,
+  'staff-pickups': StaffPickups,
 };
 
 export default function App() {
@@ -99,6 +101,9 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [drawer, setDrawer] = useState(false);
   const [queue, setQueue] = useState([]);
+  const [savedPlaces, setSavedPlaces] = useState([]);
+  // Farm pickup progress, keyed by the intake reference (or booking reference): { status, driver, at }.
+  const [pickups, setPickups] = useState(() => ({}));
   const counters = useRef({ cs: 428, intake: 1042 });
   const toastTimer = useRef();
   const t = useMemo(() => makeT(lang), [lang]);
@@ -130,9 +135,15 @@ export default function App() {
   const signIn = (acc, next) => {
     const u = { name: acc.name, phone: prettyPhone(acc.phone) };
     setUser(u);
+    setSavedPlaces(acc.places ?? []);
     setRoleState('customer');
     setLang(acc.lang ?? lang);
-    setBookings((b) => [...(acc.returning ? returningBookings(u) : []), ...b.filter((x) => x.owner !== 'me')]);
+    // Bookings made earlier in this visit stay in the system; they become "mine" again for the same phone.
+    const history = acc.returning ? returningBookings(u) : [];
+    setBookings((b) => [
+      ...history,
+      ...b.filter((x) => !history.some((h) => h.ref === x.ref)).map((x) => ({ ...x, owner: x.phone === u.phone ? 'me' : 'other' })),
+    ]);
     notify(t('Signed in as {name}', { name: acc.name }));
     if (next === 'request') {
       setRequest((r) => (r && !r.bookingRef ? r : newRequest()));
@@ -155,7 +166,8 @@ export default function App() {
     setUser(null);
     setRoleState('customer');
     setRequest(null);
-    setBookings((b) => b.filter((x) => x.owner !== 'me'));
+    // Keep the customer's bookings so staff can still see and handle them after sign-out.
+    setBookings((b) => b.map((x) => (x.owner === 'me' ? { ...x, owner: 'other' } : x)));
     go('login', { who: wasStaff ? 'staff' : 'customer' });
     notify(t('You have signed out.'));
   };
@@ -192,6 +204,10 @@ export default function App() {
     const ref = `CS-0${counters.current.cs++}`;
     const crates = r.crates;
     setCapacity((cap) => shiftCapacity(cap, r.start, r.days, -crates));
+    // Remember a new pickup place so the farmer can choose it next time instead of filling it in again.
+    if (r.delivery === 'pickup' && r.location?.areaId && !savedPlaces.some((p) => p.areaId === r.location.areaId && p.village === r.location.village)) {
+      setSavedPlaces((list) => [...list, { ...r.location, label: list.length ? r.location.village : 'Home' }]);
+    }
     const b = {
       ref, owner: 'me', customer: user?.name, phone: user?.phone, produce: r.produce, other: r.other, kg: Number(r.kg), crates, start: r.start, days: r.days,
       status: 'booked', bay: null, paid: false, intakeRef: r.intakeRef, notes: r.notes, delivery: r.delivery, location: r.location, pickupSlot: r.pickupSlot, scan: r.scan,
@@ -199,6 +215,8 @@ export default function App() {
     setBookings((list) => [{ ...b, amount: bookingCharge(b) }, ...list]);
     return ref;
   };
+
+  const setPickup = (key, patch) => setPickups((m) => ({ ...m, [key]: { status: 'scheduled', ...m[key], ...patch, at: nowTime() } }));
 
   const updateBooking = (ref, patch) => setBookings((b) => b.map((x) => (x.ref === ref ? { ...x, ...patch } : x)));
 
@@ -257,6 +275,8 @@ export default function App() {
     setOnline(true);
     setConflict(false);
     setQueue([]);
+    setPickups({});
+    setSavedPlaces([]);
     setRoleState('customer');
     counters.current = { cs: 428, intake: 1042 };
     go('login');
@@ -266,12 +286,12 @@ export default function App() {
     t, lang, setLang, role, user, route, go, request, setRequest, startRequest, signIn, staffSignIn, browseAsGuest, signOut,
     accounts, setAccounts, textSize, setTextSize, contrast, setContrast,
     intakes, applyDecision, submitIntake, queue, setQueue, bookings, createBooking, updateBooking, changeBooking, cancelBooking, bookAgain, capacity, squeezeCapacity,
-    bays, setBays, online, setOnline, conflict, setConflict, toast, notify, drawer, setDrawer, saveDraft, resetAll,
+    bays, setBays, savedPlaces, pickups, setPickup, online, setOnline, conflict, setConflict, toast, notify, drawer, setDrawer, saveDraft, resetAll,
   };
 
   const AUTH = ['login', 'signup'];
   const NEEDS_ACCOUNT = ['bookings', 'booking', 'account'];
-  const STAFF_ONLY = ['staff-intake', 'staff-allocation'];
+  const STAFF_ONLY = ['staff-intake', 'staff-allocation', 'staff-pickups'];
   let name = route.name;
   if (STAFF_ONLY.includes(name) && role !== 'staff') name = 'login';
   if (role === 'staff' && !STAFF_ONLY.includes(name) && !['help', 'account', ...AUTH].includes(name)) name = 'staff-intake';
