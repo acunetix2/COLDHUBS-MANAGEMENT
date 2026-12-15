@@ -213,8 +213,12 @@ export default function App() {
     const crates = r.crates;
     setCapacity((cap) => shiftCapacity(cap, r.start, r.days, -crates));
     // Remember a new pickup place so the farmer can choose it next time instead of filling it in again.
-    if (r.delivery === 'pickup' && r.location?.areaId && !savedPlaces.some((p) => p.areaId === r.location.areaId && p.village === r.location.village)) {
-      setSavedPlaces((list) => [...list, { ...r.location, label: list.length ? r.location.village : 'Home' }]);
+    if (r.delivery === 'pickup' && r.location?.countyId && !savedPlaces.some((p) => (
+      p.countyId === r.location.countyId
+      && p.subcounty === r.location.subcounty
+      && p.pickupPoint === r.location.pickupPoint
+    ))) {
+      setSavedPlaces((list) => [...list, { ...r.location, label: list.length ? r.location.pickupPoint : 'Home' }]);
     }
     const b = {
       ref, owner: 'me', customer: user?.name, phone: user?.phone, produce: r.produce, other: r.other, kg: Number(r.kg), crates, start: r.start, days: r.days,

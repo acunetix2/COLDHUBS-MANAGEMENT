@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../App';
 import { Icon } from '../icons';
-import { produceName, fmtDate, dkey, addDays, TODAY, DRIVERS, pickupJobs, areaOf } from '../data';
+import { produceName, fmtDate, dkey, addDays, TODAY, DRIVERS, pickupJobs, countyOf } from '../data';
 import { PageHeader, StatusPill } from '../components/ui';
 import { directionsText, mapLink } from '../components/Delivery';
 import { ScanSummary } from '../components/ProduceScan';
@@ -17,13 +17,13 @@ export default function StaffPickups() {
   const { t, lang, intakes, bookings, pickups, setPickup, notify, go } = useApp();
   const inspection = (j) => intakes.find((i) => i.ref === j.key)?.inspection;
   const [day, setDay] = useState('today');
-  const [area, setArea] = useState(null);
+  const [county, setCounty] = useState(null);
   const today = dkey(TODAY);
   const tomorrow = dkey(addDays(TODAY, 1));
   const all = pickupJobs(intakes, bookings).map((j) => ({ ...j, pk: { status: 'scheduled', ...pickups[j.key] } }));
   const byDay = all.filter((j) => (day === 'today' ? j.date === today : day === 'tomorrow' ? j.date === tomorrow : j.date >= today));
-  const jobs = byDay.filter((j) => !area || j.location?.areaId === area);
-  const areas = [...new Set(byDay.map((j) => j.location?.areaId).filter(Boolean))];
+  const jobs = byDay.filter((j) => !county || j.location?.countyId === county);
+  const counties = [...new Set(byDay.map((j) => j.location?.countyId).filter(Boolean))];
   const count = (d) => all.filter((j) => j.date === d && j.pk.status !== 'arrived').length;
   const crates = jobs.filter((j) => j.pk.status !== 'arrived').reduce((s, j) => s + j.crates, 0);
 
@@ -34,14 +34,14 @@ export default function StaffPickups() {
       <div className="pk-filters">
         <div className="chips" role="group" aria-label={t('Day')}>
           {[['today', t('Today')], ['tomorrow', t('Tomorrow')], ['all', t('All upcoming')]].map(([v, l]) => (
-            <button key={v} type="button" className={`chip chip-sm ${day === v ? 'on' : ''}`} aria-pressed={day === v} onClick={() => { setDay(v); setArea(null); }}>{l}</button>
+            <button key={v} type="button" className={`chip chip-sm ${day === v ? 'on' : ''}`} aria-pressed={day === v} onClick={() => { setDay(v); setCounty(null); }}>{l}</button>
           ))}
         </div>
-        {areas.length > 1 && (
-          <div className="chips" role="group" aria-label={t('Area')}>
-            {areas.map((id) => (
-              <button key={id} type="button" className={`chip chip-sm ${area === id ? 'on' : ''}`} aria-pressed={area === id} onClick={() => setArea(area === id ? null : id)}>
-                <Icon.pin size={16} /> {areaOf({ areaId: id })?.name} · {byDay.filter((j) => j.location?.areaId === id).length}
+        {counties.length > 1 && (
+          <div className="chips" role="group" aria-label={t('County')}>
+            {counties.map((id) => (
+              <button key={id} type="button" className={`chip chip-sm ${county === id ? 'on' : ''}`} aria-pressed={county === id} onClick={() => setCounty(county === id ? null : id)}>
+                <Icon.pin size={16} /> {countyOf({ countyId: id })?.name} · {byDay.filter((j) => j.location?.countyId === id).length}
               </button>
             ))}
           </div>

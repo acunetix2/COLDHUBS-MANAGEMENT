@@ -7,25 +7,39 @@ export const MAX_KG = 2000;
 export const FACILITY_TEL = 'tel:+254700123456';
 export const FACILITY_PHONE = '0700 123 456';
 export const DEMO_CODE = '4821';
-// Farm pickup: the facility truck collects produce from the customer's home or farm.
-export const PICKUP_FEE = 300; // KES per trip when the village is not on a pickup route
+export const FACILITY_ORIGIN = { label: 'Wote, Makueni (prototype origin)', lat: -1.7808, lng: 37.6288 };
+export const PICKUP_BASE_FARE = 100;
+export const PICKUP_RATE_PER_KM = 20;
+export const PICKUP_MIN_FEE = 200;
+export const PICKUP_FEE = PICKUP_MIN_FEE;
+const PICKUP_ROAD_DISTANCE_FACTOR = 1.3;
 export const PICKUP_SLOTS = ['7am – 10am', '10am – 1pm', '1pm – 4pm'];
-// Pickup routes served by the truck. Farmers pick from these instead of typing an address.
-export const PICKUP_AREAS = [
-  { id: 'kangundo', name: 'Kangundo', fee: 200, villages: ['Kivaani', 'Kawethei', 'Kanzalu', 'Mbilini', 'Kangundo town'] },
-  { id: 'tala', name: 'Tala', fee: 250, villages: ['Tala town', 'Koma Rock', 'Katine', 'Kakuyuni'] },
-  { id: 'matungulu', name: 'Matungulu', fee: 300, villages: ['Kyeleni', 'Kalandini', 'Kambusu', 'Sengani'] },
-  { id: 'kathiani', name: 'Kathiani', fee: 400, villages: ['Mitaboni', 'Kaewa', 'Iveti', 'Kathiani town'] },
-  { id: 'machakos', name: 'Machakos town', fee: 450, villages: ['Mua', 'Kalama', 'Mumbuni', 'Katoloni'] },
-];
+export const KENYAN_COUNTIES = [
+  'Baringo', 'Bomet', 'Bungoma', 'Busia', 'Elgeyo-Marakwet', 'Embu', 'Garissa', 'Homa Bay',
+  'Isiolo', 'Kajiado', 'Kakamega', 'Kericho', 'Kiambu', 'Kilifi', 'Kirinyaga', 'Kisii',
+  'Kisumu', 'Kitui', 'Kwale', 'Laikipia', 'Lamu', 'Machakos', 'Makueni', 'Mandera',
+  'Marsabit', 'Meru', 'Migori', 'Mombasa', "Murang'a", 'Nairobi', 'Nakuru', 'Nandi',
+  'Narok', 'Nyamira', 'Nyandarua', 'Nyeri', 'Samburu', 'Siaya', 'Taita-Taveta',
+  'Tana River', 'Tharaka-Nithi', 'Trans Nzoia', 'Turkana', 'Uasin Gishu', 'Vihiga',
+  'Wajir', 'West Pokot',
+].map((name) => ({
+  id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+  name,
+}));
 export const LANDMARKS = ['School', 'Church', 'Mosque', 'Market', 'Shop', 'Road junction', 'Borehole', 'Health centre'];
 export const DRIVERS = ['Kioko · KDA 123B', 'Wanjiru · KCF 456M'];
-export const emptyLocation = () => ({ areaId: null, village: '', area: '', landmarkType: null, landmark: '', coords: null });
-export const areaOf = (loc) => PICKUP_AREAS.find((a) => a.id === loc?.areaId);
-export const placeLabel = (areaId, village) => {
-  const a = PICKUP_AREAS.find((x) => x.id === areaId);
-  return [village, a?.name].filter(Boolean).join(', ');
-};
+export const emptyLocation = () => ({
+  countyId: '',
+  county: '',
+  subcounty: '',
+  pickupPoint: '',
+  area: '',
+  landmarkType: null,
+  landmark: '',
+  coords: null,
+});
+export const countyOf = (loc) => KENYAN_COUNTIES.find((county) => county.id === loc?.countyId);
+export const placeLabel = (loc) => [loc?.pickupPoint, loc?.subcounty, loc?.county || countyOf(loc)?.name].filter(Boolean).join(', ');
 
 export const PRODUCE = [
   { id: 'mangoes', en: 'Mangoes', sw: 'Maembe', ruleEn: 'Mature but firm, no cuts or bruises.', ruleSw: 'Yamekomaa lakini bado magumu, bila michubuko.' },
@@ -110,7 +124,7 @@ export const seedIntakes = () => [
   {
     ref: 'IN-1041', owner: 'other', customer: 'Ruth Mwende', phone: '0745 222 818', produce: 'avocados', kg: 200, date: dkey(TODAY), notes: '', inspection: 'pending',
     delivery: 'pickup', pickupSlot: '10am – 1pm',
-    location: { areaId: 'kangundo', village: 'Kanzalu', area: 'Kanzalu, Kangundo', landmarkType: 'Market', landmark: 'Opposite the cattle dip', coords: { lat: -1.2741, lng: 37.3602 } },
+    location: { countyId: 'machakos', county: 'Machakos', subcounty: 'Kangundo', pickupPoint: 'Kanzalu', area: 'Kanzalu, Kangundo, Machakos', landmarkType: 'Market', landmark: 'Opposite the cattle dip', coords: { lat: -1.2741, lng: 37.3602 } },
     scan: { verdict: 'check', score: 68, findings: ['Dark or brown patches on about 12% of the produce. These may be bruises or rot.'], at: '06:40', produce: 'avocados' },
   },
 ];
@@ -120,7 +134,7 @@ export const seedBookings = () => [
   {
     ref: 'CS-0419', owner: 'other', customer: 'Grace Achieng', phone: '0733 444 555', produce: 'tomatoes', kg: 120, crates: 6, start: dkey(addDays(TODAY, 1)), days: 5, status: 'booked', bay: null, paid: false,
     delivery: 'pickup', pickupSlot: '7am – 10am',
-    location: { areaId: 'kathiani', village: 'Mitaboni', area: 'Mitaboni, Kathiani', landmarkType: 'Church', landmark: 'AIC church, green gate', coords: null },
+    location: { countyId: 'machakos', county: 'Machakos', subcounty: 'Kathiani', pickupPoint: 'Mitaboni', area: 'Mitaboni, Kathiani, Machakos', landmarkType: 'Church', landmark: 'AIC church, green gate', coords: null },
   },
   { ref: 'CS-0405', owner: 'other', customer: 'John Mutua', phone: '0711 987 654', produce: 'beans', crates: 4, start: dkey(addDays(TODAY, -6)), days: 7, status: 'ready', bay: 'C', paid: false },
 ];
@@ -134,7 +148,22 @@ export const daysStored = (b) => {
   if (!['stored', 'ready', 'requested'].includes(b.status)) return b.status === 'collected' ? b.days : 0;
   return Math.max(1, Math.min(daysBetween(b.start, TODAY) + 1, 60));
 };
-export const pickupFee = (b) => (b.delivery === 'pickup' ? areaOf(b.location)?.fee ?? PICKUP_FEE : 0);
+const toRadians = (degrees) => degrees * Math.PI / 180;
+const distanceKm = (from, to) => {
+  const lat1 = toRadians(from.lat);
+  const lat2 = toRadians(to.lat);
+  const deltaLat = lat2 - lat1;
+  const deltaLng = toRadians(to.lng - from.lng);
+  const haversine = Math.sin(deltaLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+};
+export const estimatedPickupFee = (location) => {
+  const coords = location?.coords;
+  if (!Number.isFinite(coords?.lat) || !Number.isFinite(coords?.lng)) return PICKUP_MIN_FEE;
+  const estimatedRoadKm = distanceKm(FACILITY_ORIGIN, coords) * PICKUP_ROAD_DISTANCE_FACTOR;
+  return Math.max(PICKUP_MIN_FEE, Math.ceil((PICKUP_BASE_FARE + estimatedRoadKm * PICKUP_RATE_PER_KM) / 10) * 10);
+};
+export const pickupFee = (b) => (b.delivery === 'pickup' ? estimatedPickupFee(b.location) : 0);
 export const bookingCharge = (b) => b.crates * b.days * RATE + pickupFee(b);
 export const runningCharge = (b) => b.crates * daysStored(b) * RATE + pickupFee(b);
 // Space that a booking holds in the cold room, as a change to free crates per day.
@@ -169,7 +198,7 @@ export const STAFF_ACCOUNT = { id: 'STAFF-01', password: 'staff123', name: 'Otie
 export const seedAccounts = () => [
   {
     name: 'Mwikali K.', phone: '0712345678', password: 'farmer123', lang: 'en', returning: true,
-    places: [{ label: 'Home', areaId: 'kangundo', village: 'Kivaani', area: 'Kivaani, Kangundo', landmarkType: 'School', landmark: 'Kivaani primary, blue gate', coords: { lat: -1.2986, lng: 37.3487 } }],
+    places: [{ label: 'Home', countyId: 'machakos', county: 'Machakos', subcounty: 'Kangundo', pickupPoint: 'Kivaani', area: 'Kivaani, Kangundo, Machakos', landmarkType: 'School', landmark: 'Kivaani primary, blue gate', coords: { lat: -1.2986, lng: 37.3487 } }],
   },
 ];
 

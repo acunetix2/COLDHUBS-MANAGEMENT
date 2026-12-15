@@ -9,6 +9,7 @@ export const COMPANY = {
   mark: 'PP', // letters shown in the logo badge
   motto: 'We research. We design. We build.',
   location: 'Upperhill, Nairobi, Kenya',
+  coverage: 'Multiple counties in Kenya',
   founded: '2026',
   description:
     'PixelPath Technologies is a software company that designs and builds human-centred web and mobile systems. ' +

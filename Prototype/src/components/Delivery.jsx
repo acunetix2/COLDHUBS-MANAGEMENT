@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { useApp } from '../App';
 import { Icon } from '../icons';
-import { PICKUP_FEE, PICKUP_SLOTS, PICKUP_AREAS, LANDMARKS, money, areaOf, placeLabel, emptyLocation } from '../data';
+import {
+  FACILITY_ORIGIN, PICKUP_FEE, PICKUP_MIN_FEE, PICKUP_SLOTS, KENYAN_COUNTIES, LANDMARKS,
+  money, countyOf, placeLabel, emptyLocation, pickupFee,
+} from '../data';
 
 // Checks the delivery choice. Returns field errors keyed by field name.
 export function deliveryErrors(d, t) {
   const e = {};
   if (d.delivery !== 'pickup') return e;
   const loc = d.location ?? {};
-  if (!loc.areaId) e.area = t('Choose your area.');
-  else if (!loc.village.trim()) e.village = t('Choose your village.');
+  if (!loc.countyId) e.area = t('Choose your county.');
+  else if (!loc.subcounty?.trim()) e.subcounty = t('Enter your sub-county.');
+  else if (!loc.pickupPoint?.trim()) e.pickupPoint = t('Enter your pickup point.');
   if (!d.pickupSlot) e.slot = t('Choose a pickup time.');
   return e;
 }
@@ -49,30 +53,28 @@ export function DeliveryRows({ d }) {
 const ErrorLine = ({ msg }) => (msg ? <p className="field-error" role="alert"><Icon.alert size={16} /> {msg}</p> : null);
 
 // How the produce gets to the cold room: the farmer brings it, or the facility collects it.
-// The pickup place is chosen, not typed: a saved place, or area -> village -> nearby landmark.
 export default function DeliveryFields({ value, onChange, errors = {}, setErrors }) {
   const { t, savedPlaces = [] } = useApp();
   const [locating, setLocating] = useState(false);
   const [locErr, setLocErr] = useState(null);
   const loc = { ...emptyLocation(), ...value.location };
-  const area = areaOf(loc);
-  const listed = !loc.village || area?.villages.includes(loc.village);
-  const [unlisted, setUnlisted] = useState(!!loc.village && !listed);
-  const [newPlace, setNewPlace] = useState(!savedPlaces.length || (!!loc.areaId && !savedPlaces.some((p) => p.areaId === loc.areaId && p.village === loc.village)));
+  const county = countyOf(loc);
+  const [newPlace, setNewPlace] = useState(!savedPlaces.length || (!!loc.countyId && !savedPlaces.some((p) => (
+    p.countyId === loc.countyId && p.subcounty === loc.subcounty && p.pickupPoint === loc.pickupPoint
+  ))));
   const clear = (...ks) => setErrors?.((e) => ({ ...e, ...Object.fromEntries(ks.map((k) => [k, undefined])) }));
   const setLoc = (patch) => {
     const next = { ...loc, ...patch };
-    next.area = placeLabel(next.areaId, next.village);
+    if (Object.prototype.hasOwnProperty.call(patch, 'countyId')) next.county = countyOf(next)?.name ?? '';
+    next.area = placeLabel(next);
     onChange({ location: next });
   };
   const choosePlace = (p) => {
     onChange({ location: { ...emptyLocation(), ...p } });
     setNewPlace(false);
-    setUnlisted(false);
-    clear('area', 'village');
+    clear('area', 'subcounty', 'pickupPoint');
   };
-  const chosenPlace = savedPlaces.find((p) => p.areaId === loc.areaId && p.village === loc.village);
-  const fromLabel = Math.min(...PICKUP_AREAS.map((a) => a.fee));
+  const chosenPlace = savedPlaces.find((p) => p.countyId === loc.countyId && p.subcounty === loc.subcounty && p.pickupPoint === loc.pickupPoint);
 
   const locate = () => {
     setLocErr(null);
@@ -100,9 +102,9 @@ export default function DeliveryFields({ value, onChange, errors = {}, setErrors
             <strong><Icon.home size={20} /> {t('I will bring it')}</strong>
             <span>{t('Drop off at the facility, 7am – 6pm · free')}</span>
           </button>
-          <button type="button" role="radio" aria-checked={value.delivery === 'pickup'} className={`option option-pick ${value.delivery === 'pickup' ? 'on' : ''}`} onClick={() => onChange(!loc.areaId && savedPlaces[0] ? { delivery: 'pickup', location: { ...emptyLocation(), ...savedPlaces[0] } } : { delivery: 'pickup' })}>
+          <button type="button" role="radio" aria-checked={value.delivery === 'pickup'} className={`option option-pick ${value.delivery === 'pickup' ? 'on' : ''}`} onClick={() => onChange(!loc.countyId && savedPlaces[0] ? { delivery: 'pickup', location: { ...emptyLocation(), ...savedPlaces[0] } } : { delivery: 'pickup' })}>
             <strong><Icon.truck size={20} /> {t('Pick up from my farm or home')}</strong>
-            <span>{t('Our truck collects it · from {fee} per trip', { fee: money(fromLabel) })}</span>
+            <span>{t('Our truck collects it · from {fee} per trip', { fee: money(PICKUP_FEE) })}</span>
           </button>
         </div>
       </fieldset>
@@ -116,64 +118,69 @@ export default function DeliveryFields({ value, onChange, errors = {}, setErrors
                 {savedPlaces.map((p) => {
                   const on = !newPlace && chosenPlace === p;
                   return (
-                    <button key={p.area} type="button" aria-pressed={on} className={`option option-pick ${on ? 'on' : ''}`} onClick={() => choosePlace(p)}>
+                    <button key={`${p.countyId}-${p.subcounty}-${p.pickupPoint}`} type="button" aria-pressed={on} className={`option option-pick ${on ? 'on' : ''}`} onClick={() => choosePlace(p)}>
                       <strong><Icon.pin size={18} /> {t(p.label)}</strong>
-                      <span>{p.area} · {money(areaOf(p)?.fee ?? PICKUP_FEE)}</span>
+                      <span>{p.area || placeLabel(p)}</span>
                     </button>
                   );
                 })}
                 <button type="button" aria-pressed={newPlace} className={`option option-pick ${newPlace ? 'on' : ''}`} onClick={() => { setNewPlace(true); onChange({ location: emptyLocation() }); }}>
                   <strong><Icon.plus size={18} /> {t('A different place')}</strong>
-                  <span>{t('Choose area and village')}</span>
+                  <span>{t('Choose a county and enter any pickup point')}</span>
                 </button>
               </div>
               {!newPlace && <ErrorLine msg={errors.area} />}
             </fieldset>
           )}
 
-          {area && (
-            <p className="hint" role="status">
-              {t('Estimated transport cost')}: <strong>{money(area.fee)} {t('per trip')}</strong>
-            </p>
-          )}
-
           {(newPlace || !savedPlaces.length) && (
             <>
               <fieldset className={`field ${errors.area ? 'has-error' : ''}`}>
-                <legend>{t('Area')}</legend>
-                <div className="chips">
-                  {PICKUP_AREAS.map((a) => (
-                    <button key={a.id} type="button" aria-pressed={loc.areaId === a.id} className={`chip chip-sm chip-stack ${loc.areaId === a.id ? 'on' : ''}`} onClick={() => { setLoc({ areaId: a.id, village: '' }); setUnlisted(false); clear('area', 'village'); }}>
-                      <span>{a.name}</span>
-                      <small>{money(a.fee)}</small>
-                    </button>
-                  ))}
-                </div>
+                <legend>{t('County')}</legend>
+                <select
+                  className="input select"
+                  aria-label={t('County')}
+                  value={loc.countyId}
+                  onChange={(e) => {
+                    setLoc({ countyId: e.target.value, subcounty: '', pickupPoint: '', landmarkType: null, landmark: '', coords: null });
+                    clear('area', 'subcounty', 'pickupPoint');
+                  }}
+                >
+                  <option value="">{t('Choose your county')}</option>
+                  {KENYAN_COUNTIES.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
                 <ErrorLine msg={errors.area} />
-                <p className="hint">{t('Not in these areas? Call the facility to arrange a pickup.')}</p>
               </fieldset>
 
-              {area && (
-                <fieldset className={`field ${errors.village ? 'has-error' : ''}`}>
-                  <legend>{t('Village')}</legend>
-                  <div className="chips">
-                    {area.villages.map((v) => (
-                      <button key={v} type="button" aria-pressed={!unlisted && loc.village === v} className={`chip chip-sm ${!unlisted && loc.village === v ? 'on' : ''}`} onClick={() => { setUnlisted(false); setLoc({ village: v }); clear('village'); }}>
-                        {v}
-                      </button>
-                    ))}
-                    <button type="button" aria-pressed={unlisted} className={`chip chip-sm ${unlisted ? 'on' : ''}`} onClick={() => { setUnlisted(true); setLoc({ village: '' }); }}>
-                      {t('Not listed')}
-                    </button>
-                  </div>
-                  {unlisted && (
-                    <input className="input input-mt" aria-label={t('Village name')} value={loc.village} onChange={(e) => { setLoc({ village: e.target.value }); clear('village'); }} placeholder={t('Village name')} autoFocus />
-                  )}
-                  <ErrorLine msg={errors.village} />
-                </fieldset>
+              {county && (
+                <>
+                  <fieldset className={`field ${errors.subcounty ? 'has-error' : ''}`}>
+                    <legend>{t('Sub-county')}</legend>
+                    <input
+                      className="input"
+                      aria-label={t('Sub-county')}
+                      value={loc.subcounty}
+                      onChange={(e) => { setLoc({ subcounty: e.target.value }); clear('subcounty'); }}
+                      placeholder={t('Enter sub-county')}
+                    />
+                    <ErrorLine msg={errors.subcounty} />
+                  </fieldset>
+
+                  <fieldset className={`field ${errors.pickupPoint ? 'has-error' : ''}`}>
+                    <legend>{t('Pickup point')}</legend>
+                    <input
+                      className="input"
+                      aria-label={t('Pickup point')}
+                      value={loc.pickupPoint}
+                      onChange={(e) => { setLoc({ pickupPoint: e.target.value }); clear('pickupPoint'); }}
+                      placeholder={t('Village, estate, farm or landmark')}
+                    />
+                    <ErrorLine msg={errors.pickupPoint} />
+                  </fieldset>
+                </>
               )}
 
-              {loc.village && (
+              {loc.pickupPoint && (
                 <fieldset className="field">
                   <legend>{t('Nearby landmark')} <span className="muted">({t('optional')})</span></legend>
                   <div className="chips">
@@ -191,7 +198,7 @@ export default function DeliveryFields({ value, onChange, errors = {}, setErrors
             </>
           )}
 
-          {loc.areaId && (
+          {loc.countyId && (
             <div className="field">
               <span className="label-like">{t('Exact location')} <span className="muted">({t('optional')})</span></span>
               {loc.coords ? (
@@ -211,6 +218,22 @@ export default function DeliveryFields({ value, onChange, errors = {}, setErrors
               )}
               {locErr && <ErrorLine msg={locErr} />}
             </div>
+          )}
+
+          {loc.countyId && (
+            <p className="hint" role="status">
+              {loc.coords ? (
+                <>
+                  {t('Estimated transport cost')}: <strong>{money(pickupFee({ delivery: 'pickup', location: loc }))} {t('per trip')}</strong>
+                  <span className="muted small"> {t('Approximate fare from {origin}; staff will confirm the final cost.', { origin: FACILITY_ORIGIN.label })}</span>
+                </>
+              ) : (
+                <>
+                  {t('Starting transport estimate')}: <strong>{money(PICKUP_MIN_FEE)} {t('per trip')}</strong>
+                  <span className="muted small"> {t('Share GPS for a distance estimate. GPS is optional; staff will confirm the cost if it is not shared.')}</span>
+                </>
+              )}
+            </p>
           )}
 
           <fieldset className={`field ${errors.slot ? 'has-error' : ''}`}>

@@ -483,9 +483,9 @@ export function SiteHome() {
               </Link>
             </div>
             <dl className="hero-facts">
-              <div><dt>Founded</dt><dd>{COMPANY.location} · {COMPANY.founded}</dd></div>
+              <div><dt>Founded</dt><dd>{COMPANY.founded}</dd></div>
               <div><dt>Team</dt><dd>{TEAM.length}</dd></div>
-              <div><dt>Featured</dt><dd>Cold Storage</dd></div>
+              <div><dt>Coverage</dt><dd>{COMPANY.coverage}</dd></div>
             </dl>
           </div>
           <div className="hero-media">
