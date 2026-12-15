@@ -631,3 +631,62 @@ body { background: var(--bg); min-height: 100vh; -webkit-tap-highlight-color: tr
   .app .auth-card { padding: 22px 18px 18px; border-radius: 16px; }
   .app .auth-bar { padding: 10px 12px; }
 }
+
+/* ---------- Delivery, farm pickup and location ---------- */
+.app .tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.app .options-2 { grid-template-columns: 1fr 1fr; }
+.app .option-pick { min-height: 72px; padding: 14px 16px; cursor: pointer; }
+.app .option-pick.on { border-color: var(--amber); background: var(--amber-soft); box-shadow: inset 0 0 0 1px var(--amber); }
+.app .option-pick.on span { color: var(--text); }
+.app .pickup-box { border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: 12px; padding: 16px 18px 6px; margin: -4px 0 20px; background: var(--surface-2, #fbfaf7); }
+.app .label-like { display: block; font-weight: 500; margin-bottom: 8px; }
+.app .loc-ok { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-radius: 10px; background: var(--green-soft); color: var(--green); margin: 0; }
+.app .loc-ok > span { flex: 1; color: var(--text); }
+.app .review dd a { color: var(--blue); font-weight: 500; }
+
+/* ---------- AI produce check ---------- */
+.app .scan-card { border: 1px solid var(--line); border-radius: 14px; margin: 4px 0 20px; overflow: hidden; }
+.app .scan-toggle { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; background: #fff; border: 0; text-align: left; cursor: pointer; }
+.app .scan-toggle:hover { background: #fffdf7; }
+.app .scan-toggle-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.app .scan-card .scan { padding: 4px 16px 16px; }
+.app .rot-90 { transform: rotate(90deg); transition: transform 0.15s; }
+.app .scan-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 14px; }
+.app .scan-frame { position: relative; aspect-ratio: 4 / 3; border: 2px dashed var(--line-strong); border-radius: 14px; display: grid; place-items: center; overflow: hidden; background: var(--grey-soft); }
+.app .scan-frame.has-img { border-style: solid; border-color: var(--line); }
+.app .scan-frame img { width: 100%; height: 100%; object-fit: cover; }
+.app .scan-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--muted); text-align: center; padding: 16px; }
+.app .scan-busy { position: absolute; inset: 0; display: flex; gap: 10px; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.82); font-weight: 500; }
+.app .scan-side { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.app .scan-side .btn-row { margin: 0; }
+.app .scan-privacy { display: flex; gap: 6px; align-items: flex-start; margin: 0; }
+.app .scan-meter { position: relative; height: 26px; border-radius: 13px; background: #fff; border: 1px solid var(--line); overflow: hidden; margin: 8px 0 10px; }
+.app .scan-meter-bar { position: absolute; inset: 0 auto 0 0; border-radius: 13px; transition: width 0.6s ease-out; }
+.app .scan-meter-bar.v-good { background: #7fc68a; }
+.app .scan-meter-bar.v-check { background: #f6c662; }
+.app .scan-meter-bar.v-risk { background: #ec8d85; }
+.app .scan-meter strong { position: relative; display: block; text-align: center; line-height: 24px; font-size: 14px; }
+.app .scan-findings { margin: 4px 0 10px; padding-left: 20px; }
+.app .scan-findings li { margin: 3px 0; }
+.app .scan-next { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 4px; }
+.app .scan-staff { display: flex; gap: 14px; align-items: flex-start; }
+.app .scan-staff img { width: 120px; height: 90px; object-fit: cover; border-radius: 10px; flex: none; }
+
+/* ---------- Managing a booking ---------- */
+.app .alert-amber { background: var(--amber-soft); border-color: #f3d79b; }
+.app .alert-amber > svg:first-child { color: var(--amber-ink); }
+.app .manage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 6px; }
+.app .manage-grid .option { cursor: pointer; min-height: 72px; }
+.app .option-danger strong { color: var(--red); }
+.app .option-danger:hover { border-color: var(--red); background: var(--red-soft); }
+.app .panel { animation: panel-in 0.18s ease-out; }
+@keyframes panel-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.app .manage-hint { color: var(--blue); font-weight: 500; }
+
+@media (max-width: 720px) {
+  .app .options-2, .app .manage-grid, .app .scan-body { grid-template-columns: 1fr; }
+  .app .scan-staff { flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .panel, .app .scan-meter-bar, .app .rot-90 { animation: none; transition: none; }
+}

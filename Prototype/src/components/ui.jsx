@@ -46,6 +46,7 @@ const STATUS = {
   requested: { icon: 'truck', tone: 'amber', label: 'Collection requested' },
   ready: { icon: 'box', tone: 'green', label: 'Ready for collection' },
   collected: { icon: 'check', tone: 'grey', label: 'Collected' },
+  cancelled: { icon: 'x', tone: 'grey', label: 'Cancelled' },
   unpaid: { icon: 'info', tone: 'amber', label: 'Not paid' },
   paid: { icon: 'check', tone: 'green', label: 'Paid' },
 };

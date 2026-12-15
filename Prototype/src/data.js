@@ -7,6 +7,10 @@ export const MAX_KG = 2000;
 export const FACILITY_TEL = 'tel:+254700123456';
 export const FACILITY_PHONE = '0700 123 456';
 export const DEMO_CODE = '4821';
+// Farm pickup: the facility truck collects produce from the customer's home or farm.
+export const PICKUP_FEE = 300; // KES per trip
+export const PICKUP_SLOTS = ['7am – 10am', '10am – 1pm', '1pm – 4pm'];
+export const emptyLocation = () => ({ area: '', landmark: '', coords: null });
 
 export const PRODUCE = [
   { id: 'mangoes', en: 'Mangoes', sw: 'Maembe', ruleEn: 'Mature but firm, no cuts or bruises.', ruleSw: 'Yamekomaa lakini bado magumu, bila michubuko.' },
@@ -105,8 +109,18 @@ export const daysStored = (b) => {
   if (!['stored', 'ready', 'requested'].includes(b.status)) return b.status === 'collected' ? b.days : 0;
   return Math.max(1, Math.min(daysBetween(b.start, TODAY) + 1, 60));
 };
-export const bookingCharge = (b) => b.crates * b.days * RATE;
-export const runningCharge = (b) => b.crates * daysStored(b) * RATE;
+export const pickupFee = (b) => (b.delivery === 'pickup' ? PICKUP_FEE : 0);
+export const bookingCharge = (b) => b.crates * b.days * RATE + pickupFee(b);
+export const runningCharge = (b) => b.crates * daysStored(b) * RATE + pickupFee(b);
+// Space that a booking holds in the cold room, as a change to free crates per day.
+export const shiftCapacity = (cap, start, days, crates) => {
+  const next = { ...cap };
+  for (let i = 0; i < days; i++) {
+    const k = dkey(addDays(start, i));
+    next[k] = Math.max(0, (next[k] ?? 40) + crates);
+  }
+  return next;
+};
 
 // ---------- Accounts (prototype only: no real authentication) ----------
 export const normalisePhone = (v) => v.replace(/[\s-]/g, '').replace(/^\+?254/, '0');

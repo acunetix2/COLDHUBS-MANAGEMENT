@@ -3,8 +3,10 @@ import { useApp } from '../App';
 import { Icon } from '../icons';
 import {
   PRODUCE, RATE, MAX_KG, CRATE_KG, addDays, fmtDate, money, crateEstimate, produceName,
-  freeOn, freeFor, findLaterStart, delay,
+  freeOn, freeFor, findLaterStart, delay, bookingCharge, PICKUP_FEE,
 } from '../data';
+import DeliveryFields, { DeliveryRows, deliveryErrors } from '../components/Delivery';
+import ProduceScan, { ScanSummary } from '../components/ProduceScan';
 import {
   LangSwitch, StatusPill, Notice, HelpCard, CallButton, NumberStepper, DatePicker, AvailabilityStrip,
   ProduceRules, Field,
@@ -164,9 +166,19 @@ function RequestAside({ r }) {
             <dd>{kg > 0 ? `${kg} kg · ${t('{n} crates', { n: crates })}` : '—'}</dd>
           </div>
           <div>
-            <dt>{t('Arrival')}</dt>
+            <dt>{r.delivery === 'pickup' ? t('Pickup') : t('Arrival')}</dt>
             <dd>{fmtDate(r.date, lang)}</dd>
           </div>
+          <div>
+            <dt>{t('Delivery')}</dt>
+            <dd>{r.delivery === 'pickup' ? t('Farm pickup') : t('Drop-off')}</dd>
+          </div>
+          {r.scan?.score != null && (
+            <div>
+              <dt>{t('AI pre-check')}</dt>
+              <dd>{r.scan.score}/100</dd>
+            </div>
+          )}
           {r.step <= 3 ? (
             <div>
               <dt>{t('Crates free that day')}</dt>
@@ -177,7 +189,7 @@ function RequestAside({ r }) {
           ) : (
             <div>
               <dt>{t('Estimate')}</dt>
-              <dd>{money((r.crates ?? 0) * r.days * RATE)}</dd>
+              <dd>{money(bookingCharge({ ...r, crates: r.crates ?? 0 }))}</dd>
             </div>
           )}
           {r.intakeRef && (
@@ -246,6 +258,7 @@ function StepProduce({ r, update, setStep }) {
   const [reviewing, setReviewing] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(false);
+  const [scanOpen, setScanOpen] = useState(!!r.scan);
   const first = useRef(true);
   const locked = !!r.intakeRef;
 
@@ -257,7 +270,7 @@ function StepProduce({ r, update, setStep }) {
     }
     const id = setTimeout(saveDraft, 700);
     return () => clearTimeout(id);
-  }, [r.produce, r.other, r.kg, r.date, r.notes, saveDraft]);
+  }, [r.produce, r.other, r.kg, r.date, r.notes, r.delivery, r.location, r.pickupSlot, saveDraft]);
 
   const kg = Number(r.kg);
   const validKg = r.kg !== '' && kg > 0 && kg <= MAX_KG;
@@ -269,6 +282,7 @@ function StepProduce({ r, update, setStep }) {
     if (r.kg === '' || !(kg > 0)) e.kg = t('Enter the quantity in kg, for example 300.');
     else if (kg > MAX_KG) e.kg = t('More than {max} kg must be arranged with the facility. Please call us.', { max: MAX_KG.toLocaleString() });
     if (!r.date) e.date = t('Choose when you will bring the produce.');
+    Object.assign(e, deliveryErrors(r, t));
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -383,7 +397,7 @@ function StepProduce({ r, update, setStep }) {
             }}
           />
         </Field>
-        <Field label={t('Expected arrival date')} htmlFor="date" error={errors.date}>
+        <Field label={r.delivery === 'pickup' ? t('Pickup date') : t('Expected arrival date')} htmlFor="date" error={errors.date}>
           <DatePicker id="date" value={r.date} onChange={(date) => update({ date, start: null })} need={validKg ? crateEstimate(kg) : undefined} />
         </Field>
       </div>
@@ -391,6 +405,22 @@ function StepProduce({ r, update, setStep }) {
       <Field label={t('Notes')} optional htmlFor="notes">
         <input id="notes" className="input" value={r.notes} onChange={(e) => update({ notes: e.target.value })} placeholder={t('e.g. harvested this morning')} />
       </Field>
+
+      <DeliveryFields value={r} onChange={update} errors={errors} setErrors={setErrors} />
+
+      <section className="scan-card" aria-labelledby="scan-title">
+        <button type="button" className="scan-toggle" aria-expanded={scanOpen} onClick={() => setScanOpen((o) => !o)}>
+          <span className="tile-icon"><Icon.scan size={24} /></span>
+          <span className="scan-toggle-text">
+            <strong id="scan-title">{t('Check your produce with AI')} <span className="muted">({t('optional')})</span></strong>
+            <span className="muted">{r.scan ? <ScanSummary scan={r.scan} compact /> : t('Take a photo now to see if it is likely to pass inspection.')}</span>
+          </span>
+          <Icon.chevronRight className={scanOpen ? 'rot-90' : ''} />
+        </button>
+        {scanOpen && (
+          <ProduceScan key={r.produce} produce={r.produce ?? 'other'} value={r.scan?.produce === (r.produce ?? 'other') ? r.scan : null} onChange={(scan) => update({ scan })} />
+        )}
+      </section>
 
       <div className="mob-only">
         <SaveStatus r={r} compact />
@@ -424,8 +454,10 @@ function ReviewList({ r, onEdit }) {
     <dl className="review">
       <div><dt>{t('Produce')}</dt><dd>{produceName(r.produce, lang, r.other)}</dd></div>
       <div><dt>{t('Quantity')}</dt><dd>{kg} kg · {t('about {n} crates', { n: crateEstimate(kg) })}</dd></div>
-      <div><dt>{t('Arrival')}</dt><dd>{fmtDate(r.date, lang)}</dd></div>
+      <div><dt>{r.delivery === 'pickup' ? t('Pickup date') : t('Arrival')}</dt><dd>{fmtDate(r.date, lang)}{r.delivery === 'pickup' && r.pickupSlot ? ` · ${t(r.pickupSlot)}` : ''}</dd></div>
+      <DeliveryRows d={r} />
       {r.notes && <div><dt>{t('Notes')}</dt><dd>{r.notes}</dd></div>}
+      {r.scan && <div><dt>{t('AI pre-check')}</dt><dd><ScanSummary scan={r.scan} compact /></dd></div>}
     </dl>
     </>
   );
@@ -469,7 +501,11 @@ function StepInspection({ r, setStep }) {
 
       {s === 'pending' && (
         <>
-          <p className="muted lead">{t('Bring your produce to the facility on {date}. Show this reference at the gate.', { date: fmtDate(intake.date, lang) })}</p>
+          <p className="muted lead">
+            {r.delivery === 'pickup'
+              ? t('Our truck collects your produce from {area} on {date}, {slot}. Inspection happens when it reaches the facility.', { area: r.location.area, date: fmtDate(intake.date, lang), slot: t(r.pickupSlot ?? '') })
+              : t('Bring your produce to the facility on {date}. Show this reference at the gate.', { date: fmtDate(intake.date, lang) })}
+          </p>
           <div className="ref-box">
             <span>{t('Intake reference')}</span>
             <strong>{intake.ref}</strong>
@@ -598,7 +634,7 @@ function StepStorage({ r, update, setStep }) {
   const free = freeFor(capacity, r.start, r.days);
   const enough = free >= r.crates;
   const end = addDays(r.start, r.days - 1);
-  const total = r.crates * r.days * RATE;
+  const total = bookingCharge(r);
   const pick = (patch, field) => update({ ...patch, changed: [field] });
 
   return (
@@ -661,11 +697,18 @@ function Estimate({ r, total }) {
         <span>{t('Rate')}</span>
         <span>{t('{rate} per crate per day', { rate: money(RATE) })}</span>
       </div>
+      {r.delivery === 'pickup' && (
+        <div className="est-row">
+          <span>{t('Farm pickup')}</span>
+          <span>{money(PICKUP_FEE)}</span>
+        </div>
+      )}
       <div className="est-total">
         <span>
           {t('Estimated total')}
           <small>
             {r.crates} × {r.days} × {money(RATE)}
+            {r.delivery === 'pickup' ? ` + ${money(PICKUP_FEE)}` : ''}
           </small>
         </span>
         <strong className={r.changed.length ? 'changed' : ''}>{money(total)}</strong>
@@ -682,7 +725,7 @@ function StepConfirm({ r, update, setStep }) {
   const [cancelAsk, setCancelAsk] = useState(false);
   const free = freeFor(capacity, r.start, r.days);
   const end = addDays(r.start, r.days - 1);
-  const total = r.crates * r.days * RATE;
+  const total = bookingCharge(r);
 
   const confirm = async () => {
     setStatus('sending');
@@ -741,7 +784,9 @@ function StepConfirm({ r, update, setStep }) {
             {fmtDate(r.start, lang, false)} – {fmtDate(end, lang)} · {t('{n} days', { n: r.days })}
           </dd>
         </div>
-        <div><dt>{t('Payment')}</dt><dd>{t('Pay at drop-off · M-Pesa or cash')}</dd></div>
+        <DeliveryRows d={r} />
+        {r.delivery === 'pickup' && <div><dt>{t('Pickup time')}</dt><dd>{fmtDate(r.start, lang, false)} · {t(r.pickupSlot ?? '')}</dd></div>}
+        <div><dt>{t('Payment')}</dt><dd>{r.delivery === 'pickup' ? t('Pay the driver or at the facility · M-Pesa or cash') : t('Pay at drop-off · M-Pesa or cash')}</dd></div>
       </dl>
 
       <Estimate r={r} total={total} />
@@ -805,12 +850,18 @@ function Confirmation() {
             <div><dt>{t('Produce')}</dt><dd>{produceName(b.produce, lang, b.other)} · {b.kg} kg</dd></div>
             <div><dt>{t('Crates')}</dt><dd>{b.crates}</dd></div>
             <div><dt>{t('Dates')}</dt><dd>{fmtDate(b.start, lang, false)} – {fmtDate(end, lang)}</dd></div>
+            <DeliveryRows d={b} />
             <div><dt>{t('Estimated charge')}</dt><dd>{money(b.amount)}</dd></div>
             <div><dt>{t('Payment status')}</dt><dd><StatusPill status="unpaid" size="sm" /> {t('pay at drop-off')}</dd></div>
           </dl>
           <h3 className="sub-title">{t('What happens next')}</h3>
           <ol className="next-list">
-            <li>{t('Bring your produce on {date} with reference {ref}.', { date: fmtDate(b.start, lang), ref: b.ref })}</li>
+            <li>
+              {b.delivery === 'pickup'
+                ? t('Our truck collects your produce on {date}, {slot}. Keep reference {ref} ready.', { date: fmtDate(b.start, lang), slot: t(b.pickupSlot ?? ''), ref: b.ref })
+                : t('Bring your produce on {date} with reference {ref}.', { date: fmtDate(b.start, lang), ref: b.ref })}
+            </li>
+            <li>{t('Need a different date? Reschedule, edit or cancel it free of charge from My bookings until drop-off day.')}</li>
             <li>{t('Staff place your crates in the cold room and tell you the bay.')}</li>
             <li>{t('Track everything under My bookings. We send an SMS when it is ready to collect.')}</li>
           </ol>

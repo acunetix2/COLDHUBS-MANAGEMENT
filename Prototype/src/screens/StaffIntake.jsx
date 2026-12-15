@@ -3,6 +3,8 @@ import { useApp } from '../App';
 import { Icon } from '../icons';
 import { produceName, fmtDate, crateEstimate, delay, nowTime } from '../data';
 import { PageHeader, StatusPill, Notice } from '../components/ui';
+import { DeliveryRows } from '../components/Delivery';
+import { ScanSummary } from '../components/ProduceScan';
 
 const CHECKS = ['Temperature on arrival is acceptable', 'No visible rot or damage', 'Correct ripeness for storage', 'Clean crates or sacks'];
 
@@ -38,6 +40,7 @@ export default function StaffIntake() {
                   <strong>{i.customer}</strong>
                   <span className="muted small">
                     {produceName(i.produce, lang, i.other)} · {i.kg} kg · {fmtDate(i.date, lang, false)}
+                    {i.delivery === 'pickup' && ` · ${t('Pickup')}`}
                   </span>
                 </button>
               </li>
@@ -95,7 +98,21 @@ function InspectionForm({ intake }) {
         <div><dt>{t('Quantity')}</dt><dd>{intake.kg} kg · {t('about {n} crates', { n: crateEstimate(intake.kg) })}</dd></div>
         <div><dt>{t('Arrival')}</dt><dd>{fmtDate(intake.date, lang)}</dd></div>
         {intake.notes && <div><dt>{t('Notes')}</dt><dd>{intake.notes}</dd></div>}
+        <DeliveryRows d={intake} />
+        {intake.delivery === 'pickup' && <div><dt>{t('Pickup time')}</dt><dd>{t(intake.pickupSlot ?? '')}</dd></div>}
       </dl>
+      {intake.scan && (
+        <Notice tone={intake.scan.verdict === 'good' ? 'success' : intake.scan.verdict === 'risk' ? 'error' : 'warn'} icon="scan" title={t('Customer AI pre-check at {time}', { time: intake.scan.at ?? '' })}>
+          <div className="scan-staff">
+            {intake.scan.image && <img src={intake.scan.image} alt={t('Customer photo of the produce')} />}
+            <div>
+              <ScanSummary scan={intake.scan} compact />
+              <ul className="scan-findings">{intake.scan.findings.map((f) => <li key={f}>{t(f)}</li>)}</ul>
+              <p className="muted small">{t('An estimate only. Use the checklist below for the decision.')}</p>
+            </div>
+          </div>
+        </Notice>
+      )}
 
       {!editing ? (
         <>

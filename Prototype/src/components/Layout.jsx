@@ -49,6 +49,7 @@ export default function Layout({ children }) {
           { id: 'home', label: t('Home'), icon: 'home', onClick: () => go('home'), match: ['home', 'availability'] },
           { id: 'request', label: t('New Request'), icon: 'filePlus', onClick: startRequest, match: ['request'] },
           { id: 'bookings', label: t('My Bookings'), icon: 'list', onClick: () => go('bookings'), match: ['bookings', 'booking'] },
+          { id: 'scan', label: t('AI Produce Check'), icon: 'scan', onClick: () => go('scan'), match: ['scan'] },
           { id: 'help', label: t('Help'), icon: 'help', onClick: () => go('help'), match: ['help'] },
         ]
       : [

@@ -24,7 +24,7 @@ export default function Bookings() {
   }
 
   const mine = bookings.filter((b) => b.owner === 'me');
-  const active = mine.filter((b) => b.status !== 'collected');
+  const active = mine.filter((b) => !['collected', 'cancelled'].includes(b.status));
   const owed = active.filter((b) => !b.paid).reduce((s, b) => s + (b.status === 'booked' ? bookingCharge(b) : runningCharge(b)), 0);
   const crates = active.filter((b) => b.status !== 'booked').reduce((s, b) => s + b.crates, 0);
   const inProgress = request && !request.bookingRef ? request : null;
@@ -52,6 +52,14 @@ export default function Bookings() {
         <button type="button" key={b.ref} className="alert-row alert-green" onClick={() => go('booking', { ref: b.ref })}>
           <Icon.box size={22} />
           <span><strong>{t('Ready for collection')}</strong> · {b.ref} · {produceName(b.produce, lang, b.other)}</span>
+          <Icon.chevronRight />
+        </button>
+      ))}
+
+      {active.filter((b) => b.status === 'booked' && !b.scan).slice(0, 1).map((b) => (
+        <button type="button" key={b.ref} className="alert-row alert-amber" onClick={() => go('booking', { ref: b.ref })}>
+          <Icon.scan size={22} />
+          <span><strong>{t('Check your produce before drop-off')}</strong> · {b.ref} · {t('A quick AI photo check reduces rejections.')}</span>
           <Icon.chevronRight />
         </button>
       ))}
@@ -96,7 +104,11 @@ export default function Bookings() {
               <span className="mono">{b.ref}</span>
               <span className="list-main">
                 <strong>{produceName(b.produce, lang, b.other)}</strong>
-                <span className="muted">{t('{n} crates', { n: b.crates })}</span>
+                <span className="muted">
+                  {t('{n} crates', { n: b.crates })}
+                  {b.delivery === 'pickup' && <> · <Icon.truck size={14} /> {t('Pickup')}</>}
+                  {b.status === 'booked' && <> · <span className="manage-hint">{t('Change or cancel')}</span></>}
+                </span>
               </span>
               <span className="muted hide-mobile">{fmtDate(b.start, lang, false)} – {fmtDate(addDays(b.start, b.days - 1), lang, false)}</span>
               <StatusPill status={b.status} size="sm" />

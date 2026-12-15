@@ -9,7 +9,7 @@ export default function Home() {
   const tomorrow = addDays(TODAY, 1);
   const free = freeOn(capacity, dkey(tomorrow));
   const mine = bookings.filter((b) => b.owner === 'me');
-  const active = mine.filter((b) => b.status !== 'collected');
+  const active = mine.filter((b) => !['collected', 'cancelled'].includes(b.status));
   const stored = active.filter((b) => ['stored', 'ready', 'requested'].includes(b.status));
   const inProgress = request && !request.bookingRef ? request : null;
   const intake = inProgress?.intakeRef && intakes.find((i) => i.ref === inProgress.intakeRef);
@@ -96,6 +96,11 @@ export default function Home() {
           <span className="tile-icon"><Icon.list size={26} /></span>
           <strong>{t('My bookings')}</strong>
           <span className="muted">{t('{n} active', { n: active.length })}</span>
+        </button>
+        <button type="button" className="tile card" onClick={() => go('scan')}>
+          <span className="tile-icon"><Icon.scan size={26} /></span>
+          <strong>{t('AI produce check')}</strong>
+          <span className="muted">{t('Photo check before drop-off')}</span>
         </button>
         <a className="tile card" href={FACILITY_TEL}>
           <span className="tile-icon"><Icon.phone size={26} /></span>

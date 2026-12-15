@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { makeT } from './i18n';
 import {
   TODAY, addDays, dkey, initialCapacity, initialBays, seedIntakes, seedBookings,
-  returningBookings, nowTime, RATE, seedAccounts, prettyPhone, STAFF_ACCOUNT,
+  returningBookings, nowTime, seedAccounts, prettyPhone, STAFF_ACCOUNT,
+  emptyLocation, bookingCharge, shiftCapacity, freeFor,
 } from './data';
 import Layout from './components/Layout';
 import Home from './screens/Home';
@@ -13,6 +14,7 @@ import Request from './screens/Request';
 import Bookings from './screens/Bookings';
 import BookingDetail from './screens/BookingDetail';
 import Help from './screens/Help';
+import ProduceCheck from './screens/ProduceCheck';
 import StaffIntake from './screens/StaffIntake';
 import StaffAllocation from './screens/StaffAllocation';
 
@@ -26,6 +28,10 @@ export const newRequest = () => ({
   kg: '',
   date: dkey(addDays(TODAY, 1)),
   notes: '',
+  delivery: 'dropoff', // dropoff | pickup
+  location: emptyLocation(),
+  pickupSlot: null,
+  scan: null, // AI pre-check result
   intakeRef: null,
   crates: null,
   start: null,
@@ -47,6 +53,7 @@ const SCREENS = {
   bookings: Bookings,
   booking: BookingDetail,
   help: Help,
+  scan: ProduceCheck,
   'staff-intake': StaffIntake,
   'staff-allocation': StaffAllocation,
 };
@@ -160,7 +167,7 @@ export default function App() {
   const submitIntake = (r) => {
     const ref = `IN-${counters.current.intake++}`;
     setIntakes((list) => [
-      { ref, owner: 'me', customer: user?.name, phone: user?.phone, produce: r.produce, other: r.other, kg: Number(r.kg), date: r.date, notes: r.notes, inspection: 'pending' },
+      { ref, owner: 'me', customer: user?.name, phone: user?.phone, produce: r.produce, other: r.other, kg: Number(r.kg), date: r.date, notes: r.notes, delivery: r.delivery, location: r.location, pickupSlot: r.pickupSlot, scan: r.scan, inspection: 'pending' },
       ...list,
     ]);
     return ref;
@@ -184,22 +191,48 @@ export default function App() {
   const createBooking = (r) => {
     const ref = `CS-0${counters.current.cs++}`;
     const crates = r.crates;
-    setCapacity((cap) => {
-      const next = { ...cap };
-      for (let i = 0; i < r.days; i++) {
-        const k = dkey(addDays(r.start, i));
-        next[k] = Math.max(0, (next[k] ?? 40) - crates);
-      }
-      return next;
-    });
-    setBookings((b) => [
-      { ref, owner: 'me', customer: user?.name, phone: user?.phone, produce: r.produce, other: r.other, kg: Number(r.kg), crates, start: r.start, days: r.days, status: 'booked', bay: null, paid: false, intakeRef: r.intakeRef, amount: crates * r.days * RATE },
-      ...b,
-    ]);
+    setCapacity((cap) => shiftCapacity(cap, r.start, r.days, -crates));
+    const b = {
+      ref, owner: 'me', customer: user?.name, phone: user?.phone, produce: r.produce, other: r.other, kg: Number(r.kg), crates, start: r.start, days: r.days,
+      status: 'booked', bay: null, paid: false, intakeRef: r.intakeRef, notes: r.notes, delivery: r.delivery, location: r.location, pickupSlot: r.pickupSlot, scan: r.scan,
+    };
+    setBookings((list) => [{ ...b, amount: bookingCharge(b) }, ...list]);
     return ref;
   };
 
   const updateBooking = (ref, patch) => setBookings((b) => b.map((x) => (x.ref === ref ? { ...x, ...patch } : x)));
+
+  // Edit or reschedule a booking before drop-off. The old space is released first, then the new
+  // dates and crates are reserved. Returns { ok: false, free } when there is not enough space.
+  const changeBooking = (ref, patch) => {
+    const b = bookings.find((x) => x.ref === ref);
+    if (!b) return { ok: false, free: 0 };
+    const next = { ...b, ...patch };
+    const released = shiftCapacity(capacity, b.start, b.days, b.crates);
+    const free = freeFor(released, next.start, next.days);
+    if (free < next.crates) return { ok: false, free };
+    setCapacity(shiftCapacity(released, next.start, next.days, -next.crates));
+    const history = [...(b.history ?? []), { at: nowTime(), what: patch.start !== b.start || patch.days !== b.days ? 'rescheduled' : 'edited' }];
+    setBookings((list) => list.map((x) => (x.ref === ref ? { ...next, amount: bookingCharge(next), history } : x)));
+    return { ok: true };
+  };
+
+  const cancelBooking = (ref, reason) => {
+    const b = bookings.find((x) => x.ref === ref);
+    if (!b || b.status !== 'booked') return;
+    setCapacity((cap) => shiftCapacity(cap, b.start, b.days, b.crates));
+    setBookings((list) => list.map((x) => (x.ref === ref ? { ...x, status: 'cancelled', cancelReason: reason, cancelledAt: nowTime() } : x)));
+  };
+
+  // Start a new request with the same produce and delivery details as an earlier booking.
+  const bookAgain = (b) => {
+    if (!user) return go('login', { next: 'request' });
+    setRequest({
+      ...newRequest(), step: 2, produce: b.produce, other: b.other ?? '', kg: b.kg ? String(b.kg) : String(b.crates * 20),
+      delivery: b.delivery ?? 'dropoff', location: b.location ?? emptyLocation(), pickupSlot: b.pickupSlot ?? null,
+    });
+    go('request');
+  };
 
   // When the connection returns, flush queued staff decisions and sync the draft.
   useEffect(() => {
@@ -232,7 +265,7 @@ export default function App() {
   const value = {
     t, lang, setLang, role, user, route, go, request, setRequest, startRequest, signIn, staffSignIn, browseAsGuest, signOut,
     accounts, setAccounts, textSize, setTextSize, contrast, setContrast,
-    intakes, applyDecision, submitIntake, queue, setQueue, bookings, createBooking, updateBooking, capacity, squeezeCapacity,
+    intakes, applyDecision, submitIntake, queue, setQueue, bookings, createBooking, updateBooking, changeBooking, cancelBooking, bookAgain, capacity, squeezeCapacity,
     bays, setBays, online, setOnline, conflict, setConflict, toast, notify, drawer, setDrawer, saveDraft, resetAll,
   };
 
