@@ -65,7 +65,7 @@ export default function DeliveryFields({ value, onChange, errors = {}, setErrors
     next.area = placeLabel(next.areaId, next.village);
     onChange({ location: next });
   };
-  const usePlace = (p) => {
+  const choosePlace = (p) => {
     onChange({ location: { ...emptyLocation(), ...p } });
     setNewPlace(false);
     setUnlisted(false);
@@ -116,7 +116,7 @@ export default function DeliveryFields({ value, onChange, errors = {}, setErrors
                 {savedPlaces.map((p) => {
                   const on = !newPlace && chosenPlace === p;
                   return (
-                    <button key={p.area} type="button" aria-pressed={on} className={`option option-pick ${on ? 'on' : ''}`} onClick={() => usePlace(p)}>
+                    <button key={p.area} type="button" aria-pressed={on} className={`option option-pick ${on ? 'on' : ''}`} onClick={() => choosePlace(p)}>
                       <strong><Icon.pin size={18} /> {t(p.label)}</strong>
                       <span>{p.area} · {money(areaOf(p)?.fee ?? PICKUP_FEE)}</span>
                     </button>
